@@ -148,12 +148,12 @@ class FluencyUploadTests(unittest.TestCase):
     def setUp(self):
         self.lesson=json.loads(EXAMPLE.read_text())
 
-    def test_prefix_is_required_in_title_description_and_first_tag(self):
-        for field in ('title','description','tags'):
-            bad=copy.deepcopy(self.lesson)
-            bad[field]=['English'] if field=='tags' else 'Ordering Coffee'
-            with self.assertRaises(ValueError): validate_lesson(bad)
-
+    def test_topic_metadata_does_not_require_sleep_series_prefix(self):
+        lesson=copy.deepcopy(self.lesson)
+        lesson.update(title='Ordering Coffee | Essential A2 English Conversation',
+                      description='Practice ordering coffee with listening and speaking exercises.',
+                      tags=['English conversation practice','ordering coffee in English'])
+        validate_lesson(lesson)
 
     def test_youtube_reordered_tags_do_not_reject_an_otherwise_valid_upload(self):
         from daily_publish import validate_remote
@@ -168,7 +168,26 @@ class FluencyUploadTests(unittest.TestCase):
         self.assertTrue(validate_remote(video,state,'c'))
         video['snippet']['tags']=list(reversed(self.lesson['tags']))
         state['story']=copy.deepcopy(self.lesson);state['story']['tags']=list(reversed(self.lesson['tags']))
-        with self.assertRaisesRegex(RuntimeError,'requested_first_tag'):validate_remote(video,state,'c')
+        self.assertTrue(validate_remote(video,state,'c'))
+
+    def test_upload_description_uses_final_audio_chapters_and_relevant_hashtags(self):
+        from fluency_upload import lesson_description
+        lesson=copy.deepcopy(self.lesson)
+        def fake(text,speaker,path,backend):
+            with wave.open(str(path),'wb') as audio:
+                audio.setnchannels(1);audio.setsampwidth(2);audio.setframerate(24000)
+                audio.writeframes(b'\1\0'*48000)
+        with tempfile.TemporaryDirectory() as temp,patch('fluency_video.make_speech',side_effect=fake):
+            root=Path(temp)
+            events,total=prepare_audio(lesson,root,'kokoro')
+            result=lesson_description(lesson,root/'captions.srt')
+            self.assertIn('00:00 Conversation 1 - Listen',result)
+            self.assertIn('Listen and repeat',result)
+            self.assertIn('#EnglishConversation',result)
+            self.assertIn('#A2English',result)
+            self.assertLess(len(result),5000)
+            broken=root/'broken.srt';broken.write_text('invalid')
+            with self.assertRaises(ValueError):lesson_description(lesson,broken)
 
     def test_upload_fields_are_explicit_and_english_education(self):
         from fluency_upload import video_body

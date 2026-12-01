@@ -30,8 +30,6 @@ def validate_lesson(lesson):
         text = lesson.get(field)
         if not isinstance(text, str) or not text.strip() or len(text) > limit or '\n' in text:
             raise ValueError(f'Invalid lesson {field}')
-    if not lesson['title'].startswith(PREFIX + ' | ') or not lesson['description'].startswith(PREFIX + ' | '):
-        raise ValueError('Title and description must begin with the required sleep-series prefix')
     heads = lesson.get('headline')
     if (not isinstance(heads, list) or len(heads) != 3
             or any(not isinstance(h, str) or not re.fullmatch(r"[A-Z0-9 '-]{1,18}", h) for h in heads)):
@@ -39,8 +37,8 @@ def validate_lesson(lesson):
     tags = lesson.get('tags')
     if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags) or len(','.join(tags)) > 400:
         raise ValueError('Invalid lesson tags')
-    if not tags or tags[0] != PREFIX:
-        raise ValueError('First tag must be the sleep-series prefix')
+    if not tags or any(not t.strip() for t in tags) or len({t.casefold() for t in tags}) != len(tags):
+        raise ValueError('Lesson tags must be nonempty and unique')
     turns = lesson.get('turns')
     if not isinstance(turns, list) or not 8 <= len(turns) <= 260:
         raise ValueError('Expected 8–260 lesson turns')
@@ -124,7 +122,8 @@ def generate_lesson(day, previous, ask=None):
         headline = package['headline']
         if not 8 <= len(angle) <= 48 or any(ord(c)<32 for c in angle):
             raise ValueError('Invalid lesson angle')
-        title = f'{PREFIX} | {angle} | A2 Practice'
+        power=('Practical','Essential','Confident')[dt.date.fromisoformat(day).toordinal()%3]
+        title = f'{angle} | {power} A2 English Conversation'
         if normalized_words(' '.join(headline)) not in seen_headlines and normalized_words(title) not in seen_titles:
             break
         packaging_history.append(dict(title=title, headline=headline))
@@ -179,6 +178,6 @@ No fluency guarantees. Return only the requested JSON dialogue.'''
     turns.append(dict(speaker='Emma', text='Well done! Try these phrases in your own conversation today.',
                       section='FINISH', pause=1.))
     return validate_lesson(dict(format='english-fluency', level='A2', topic_id=topic_id, topic=topic,
-        title=f'{PREFIX} | {topic} | A2 Practice', headline=headline, thumbnail_variant=last_variant + 1,
-        description=f'{PREFIX} | {topic}. Practice {topic.lower()} with Alex and Emma. Listen to three original conversations, repeat each sentence, and answer aloud during role play. A2 English listening and speaking practice with on-screen subtitles.',
-        tags=[PREFIX, 'English conversation', 'English speaking practice', 'shadowing practice', 'A2 English', topic], turns=turns))
+        title=title, headline=headline, thumbnail_variant=last_variant + 1,
+        description=f'Practice {topic.lower()} in English with three original A2 conversations. Build confidence with clear listening practice, sentence shadowing and guided speaking turns with Alex and Emma. Listen to each dialogue, repeat aloud during the pauses, then answer the role-play questions in your own words. English subtitles help you follow everyday vocabulary and useful phrases. Designed for adult learners who want practical everyday English conversation practice.',
+        tags=['English conversation practice', f'{topic} in English', 'A2 English conversation', 'English listening practice', 'English speaking practice', 'English shadowing practice', 'daily English conversation', 'English for beginners', 'listen and repeat English', 'English role play'], turns=turns))

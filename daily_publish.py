@@ -25,9 +25,8 @@ def validate_remote(video, state, channel):
     if mismatches:
         raise RuntimeError('YouTube metadata mismatch: ' + ', '.join(mismatches))
     if state.get('format') == 'english-fluency':
-        from fluency_lessons import PREFIX
         details = {
-            'requested_first_tag': bool(story.get('tags')) and story['tags'][0] == PREFIX,
+            'requested_tags': bool(story.get('tags')),
             'education_category': snippet.get('categoryId') == '27',
             'metadata_language': snippet.get('defaultLanguage') == 'en',
             'audio_language': snippet.get('defaultAudioLanguage') == 'en',

@@ -641,7 +641,13 @@ def upload_private(video, thumbnail, story, state, store, key, music_credit='', 
         raise RuntimeError('OAuth account is not the expected YouTube channel')
     # Persist before insert. An interrupted/ambiguous upload requires manual reconciliation.
     # Never silently retry videos.insert and risk duplicate videos.
-    state['upload_description'] = story['description'] + '\n\n' + music_credit
+    description=story['description']
+    if story.get('format')=='english-fluency':
+        from fluency_upload import lesson_description
+        description=lesson_description(story, Path(video).parent/'captions.srt')
+    state['upload_description'] = description + '\n\n' + music_credit
+    if len(state['upload_description'])>5000:
+        raise ValueError('YouTube description exceeds its character limit')
     state['thumbnail_uploaded'] = False
     state['phase'] = 'upload_started'
     store.save(key, state)

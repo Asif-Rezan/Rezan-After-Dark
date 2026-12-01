@@ -63,3 +63,51 @@ def ensure_captions(store, key, state, root):
             raise RuntimeError('English captions still processing; retain private assets')
         time.sleep(10)
     state['captions_uploaded']=True; store.save(key,state)
+
+
+def lesson_description(lesson, captions):
+    """Build chapters from the final caption times, including speaking pauses."""
+    import re
+    blocks=re.split(r'\n\s*\n', captions.read_text().strip())
+    cues=[]
+    def seconds(value):
+        h,m,s=value.replace(',', '.').split(':')
+        return int(h)*3600+int(m)*60+float(s)
+    for block in blocks:
+        lines=block.splitlines()
+        if len(lines)<3 or ' --> ' not in lines[1]:
+            raise ValueError('Invalid final captions for lesson chapters')
+        begin,end=lines[1].split(' --> ')
+        cues.append((seconds(begin),seconds(end),' '.join(lines[2:])))
+    chapters=[];cursor=0;previous=None;conversation=0
+    labels={'LISTEN':'Listen to the conversation','REPEAT':'Listen and repeat',
+            'YOUR TURN':'Your turn to speak','FINISH':'Practice recap'}
+    for turn in lesson['turns']:
+        if cursor>=len(cues) or cues[cursor][2]!=turn['text']:
+            raise ValueError('Final captions differ from lesson turns')
+        start=cues[cursor][0]
+        section=turn['section']
+        if section!=previous:
+            if section=='LISTEN':conversation+=1
+            label=f"Conversation {conversation} - {labels[section]}"
+            if not chapters or start-chapters[-1][0]>=10:
+                chapters.append((int(start),label))
+            previous=section
+        cursor+=1
+        if turn.get('pause',.35)>0 and section in ('REPEAT','YOUR TURN'):
+            if cursor>=len(cues) or cues[cursor][2]!=turn['text']:
+                raise ValueError('Final practice captions differ from lesson turns')
+            cursor+=1
+    if cursor!=len(cues):
+        raise ValueError('Unexpected final caption entries')
+    while len(chapters)>1 and cues[-1][1]-chapters[-1][0]<10:
+        chapters.pop()
+    if len(chapters)<3 or chapters[0][0]!=0:
+        raise ValueError('At least three accurately timed lesson chapters are required')
+    def stamp(value):
+        h,rest=divmod(value,3600);m,s=divmod(rest,60)
+        return f'{h}:{m:02}:{s:02}' if h else f'{m:02}:{s:02}'
+    text=lesson['description']+'\n\nChapters\n'
+    text+='\n'.join(f'{stamp(t)} {label}' for t,label in chapters)
+    text+='\n\n#EnglishConversation #EnglishSpeakingPractice #A2English #EnglishListening #LearnEnglish'
+    return text

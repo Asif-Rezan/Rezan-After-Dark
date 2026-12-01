@@ -13,9 +13,9 @@ Creates original A2 English lessons with Alex (male) and Emma (female): a white 
 
 ## Title and upload details
 
-The title and description start with `Learn English While You Sleep | …`, and the first tag in the upload request is exactly `Learn English While You Sleep`. YouTube may return different tags. Verification attempts one update and records any remaining difference as a warning. Drive cleanup proceeds after the private HD upload passes the other verification checks. The script describes actual listening, repetition and speaking practice without promising learning during sleep.
+New titles lead with the specific lesson situation and include an A2 English conversation keyword phrase plus a relevant power word. Descriptions explain the actual listen, repeat and role-play exercises. Upload descriptions include chapters derived from final caption timestamps and relevant English-learning hashtags. Tags mix the situation with accurate listening, speaking and shadowing search phrases. YouTube may return different tags. Verification attempts one update and records any remaining difference as a warning. Drive cleanup proceeds after the private HD upload passes the other verification checks. The script describes actual listening, repetition and speaking practice without promising learning during sleep.
 
-Example title: **Learn English While You Sleep | Ordering Coffee | A2 Practice**.
+Example title: **Ordering Coffee Politely | Essential A2 English Conversation**.
 
 Uploads explicitly set English metadata language (`en`), English audio language (`en`), Education category (`27`), private visibility, standard YouTube license, embedding enabled, public statistics enabled and not made for kids (the lessons target adults). English SRT captions are uploaded as a separate non-draft track as well as burned into the video. The final verification checks these details, exact title and description, correct channel, successful HD processing, thumbnail confirmation and serving captions before cleanup. Location, recording date, paid promotions and other inapplicable fields are not invented. End screens/cards and comment moderation are not exposed by this uploader and retain Studio settings.
 
