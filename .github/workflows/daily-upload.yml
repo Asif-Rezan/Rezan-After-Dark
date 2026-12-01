@@ -1,4 +1,4 @@
-# 00:00 Asia/Dhaka generation start; uploads always remain private.
+# 00:00 Asia/Dhaka generation start; verified lessons publish publicly.
 name: Daily animated English fluency lesson
 'on':
   push:
@@ -26,6 +26,7 @@ concurrency:
 env:
   SAVED_RUN_ID: ${{ inputs.cleanup_run || inputs.resume_run || format('daily-{0}', github.run_id) }}
   DAILY_ENABLED: 'true'
+  YOUTUBE_PUBLICATION_MODE: public
   RUN_SCOPED_CLEANUP: 'true'
   EXPECTED_CHANNEL_ID: UCwNhdtzL9XZMIAMXm81UCbw
   HF_HUB_DISABLE_XET: '1'
@@ -248,7 +249,7 @@ jobs:
     needs: assemble
     if: ${{ !cancelled() && !inputs.cleanup_run && (needs.assemble.result == 'success' || inputs.resume_run != '') }}
   verify:
-    name: Verify HD, metadata, thumbnail and captions
+    name: Verify HD, metadata, captions and publish publicly
     outputs:
       verified: ${{ steps.verify-upload.outputs.verified }}
     runs-on: ubuntu-24.04
@@ -270,7 +271,7 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y ffmpeg
         pip install -r requirements.txt
-    - name: Verify HD, metadata, thumbnail and captions
+    - name: Verify HD, metadata, captions and publish publicly
       id: verify-upload
       run: python -u fluency_pipeline.py verify
       env: *id001

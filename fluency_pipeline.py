@@ -123,7 +123,7 @@ def upload_only(store,run_id,root):
     state=store.load(key,{})
     if state.get('phase')=='upload_started':
         raise RuntimeError('Video insertion outcome ambiguous; refusing another insertion')
-    if state.get('phase') in ('uploaded','complete','verified_private'):
+    if state.get('phase') in ('uploaded','complete','verified_private','verified_public'):
         if state.get('format')!='english-fluency':
             raise RuntimeError('Foreign upload state')
         ensure_captions(store,key,state,root)
@@ -168,7 +168,7 @@ def execute(stage,root,speaker=None,part=None):
     if stage=='upload':
         upload_only(store,run_id,root);return
     state=store.load(prefix+'state.json',{})
-    if state.get('phase') in ('upload_started','uploaded','complete','verified_private'):
+    if state.get('phase') in ('upload_started','uploaded','complete','verified_private','verified_public'):
         raise RuntimeError('Existing upload: production stages cannot regenerate this run')
     if stage=='prepare':
         if os.getenv('DAILY_ENABLED')!='true':

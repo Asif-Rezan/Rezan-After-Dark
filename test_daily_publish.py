@@ -228,3 +228,51 @@ class PreviousCleanupTests(unittest.TestCase):
         self.assertEqual([call.args[2] for call in verify.call_args_list], ['daily-100', 'daily-101'])
         self.assertTrue(all(call.kwargs == {'wait': False} for call in verify.call_args_list))
         clean.assert_called_once_with(store, 'daily-100', state)
+
+
+class PublicPublicationTests(unittest.TestCase):
+    def fixtures(self):
+        state={'phase':'uploaded','video_id':'v','thumbnail_uploaded':True,'hash':'hash',
+               'publication_mode':'public','story':{'title':'Lesson','description':'Practice','tags':[]}}
+        video={'id':'v','snippet':{'channelId':'c','title':'Lesson','description':'Practice','tags':[]},
+               'status':{'privacyStatus':'private','uploadStatus':'processed','license':'youtube','embeddable':True},
+               'processingDetails':{'processingStatus':'succeeded'},'contentDetails':{'definition':'hd'}}
+        store,client=MagicMock(),MagicMock()
+        store.load.side_effect=[state,[]]
+        public=deepcopy(video);public['status']['privacyStatus']='public'
+        return store,client,state,video,public
+
+    def test_verified_upload_publishes_and_retry_does_not_publish_twice(self):
+        from daily_publish import verify_run
+        store,client,state,video,public=self.fixtures()
+        client.videos().list().execute.side_effect=[{'items':[video]},{'items':[public]}]
+        result=verify_run(store,client,'daily-123','c')
+        self.assertEqual(result['phase'],'verified_public')
+        self.assertTrue(result['verification']['public'])
+        request=client.videos().update.call_args.kwargs
+        self.assertEqual(request['part'],'status')
+        self.assertEqual(request['body']['status']['privacyStatus'],'public')
+        self.assertEqual(request['body']['status']['license'],'youtube')
+        client.videos().update.reset_mock()
+        client.videos().list().execute.side_effect=None
+        client.videos().list().execute.return_value={'items':[public]}
+        store.load.side_effect=[result,[]]
+        verify_run(store,client,'daily-123','c')
+        client.videos().update.assert_not_called()
+
+    def test_failed_public_readback_keeps_media_and_does_not_claim_success(self):
+        from daily_publish import verify_run
+        store,client,state,video,public=self.fixtures()
+        client.videos().list().execute.return_value={'items':[video]}
+        with self.assertRaisesRegex(RuntimeError,'readback incomplete'):
+            verify_run(store,client,'daily-123','c')
+        self.assertNotEqual(state['phase'],'verified_public')
+        store.client.files().delete.assert_not_called()
+
+    def test_public_cleanup_requires_verified_public_receipt(self):
+        fixture=CleanupTests();fixture.setUp()
+        state=deepcopy(fixture.state);state['publication_mode']='public'
+        with self.assertRaises(RuntimeError):cleanup(fixture.store,fixture.run,state)
+        state['phase']='verified_public';state['verification']['public']=True
+        cleanup(fixture.store,fixture.run,state)
+        fixture.store.client.files().delete.assert_called_once_with(fileId='file')

@@ -216,7 +216,7 @@ def daily(root, resume_upload=False):
         raise ValueError('Expected daily-<GitHub run ID>')
     store = Store(); key = f'runs/{run_id}/state.json'
     state = store.load(key, {})
-    if state.get('phase') in ('uploaded', 'complete', 'verified_private'):
+    if state.get('phase') in ('uploaded', 'complete', 'verified_private', 'verified_public'):
         if state.get('format') != 'english-fluency':
             raise RuntimeError('Legacy upload: use cleanup_run for the original workflow')
         root.mkdir(parents=True, exist_ok=True)

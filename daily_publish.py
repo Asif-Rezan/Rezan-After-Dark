@@ -1,4 +1,4 @@
-"""Verify an existing private upload; permanently clean only tagged run media."""
+"""Verify uploads, publish opted-in lessons and clean only verified run media."""
 import hashlib
 import json
 import re
@@ -69,9 +69,10 @@ def cleanup(store, run, state):
     if not re.fullmatch(r'daily-\d+', run):
         raise ValueError('Invalid daily run ID')
     proof = state.get('verification', {})
-    if (state.get('phase') != 'verified_private' or proof.get('video_id') != state.get('video_id')
-        or not all(proof.get(k) is True for k in ('hd', 'metadata', 'processed', 'private'))):
-        raise RuntimeError('Verified private upload required before deletion')
+    visibility='public' if state.get('publication_mode')=='public' else 'private'
+    if (state.get('phase') != 'verified_'+visibility or proof.get('video_id') != state.get('video_id')
+        or not all(proof.get(k) is True for k in ('hd', 'metadata', 'processed', visibility))):
+        raise RuntimeError('Verified '+visibility+' upload required before deletion')
     key = f'runs/{run}/cleanup.json'
     journal = store.load(key, None)
     if journal is None:
@@ -133,7 +134,7 @@ def verify_run(store, client, run, channel, *, repair_tags=False, wait=True):
 
     key = f'runs/{run}/state.json'
     state = store.load(key, {})
-    if state.get('phase') not in ('uploaded', 'complete', 'verified_private') or not state.get('video_id'):
+    if state.get('phase') not in ('uploaded', 'complete', 'verified_private', 'verified_public') or not state.get('video_id'):
         raise RuntimeError('No successful upload to verify; no cleanup allowed')
     if state.get('thumbnail_uploaded') is not True:
         raise RuntimeError('Thumbnail upload unconfirmed; preserve all media')
@@ -145,8 +146,10 @@ def verify_run(store, client, run, channel, *, repair_tags=False, wait=True):
         if not items:
             raise RuntimeError('Uploaded video unavailable')
         video = items[0]
-        if video['status']['privacyStatus'] != 'private':
-            raise RuntimeError('Video must remain private; preserve all media')
+        allowed=('private','public') if state.get('publication_mode')=='public' else ('private',)
+        if video['status']['privacyStatus'] not in allowed:
+            raise RuntimeError('Video must remain private; preserve all media' if allowed==('private',)
+                               else 'Unexpected video visibility; preserve all media')
         if validate_remote(video, state, channel):
             returned_tags = video['snippet'].get('tags', [])
             expected_tags = state['story']['tags']
@@ -166,7 +169,7 @@ def verify_run(store, client, run, channel, *, repair_tags=False, wait=True):
         if not wait or time.monotonic() >= deadline:
             raise RuntimeError('HD processing pending; preserve all media')
         time.sleep(20)
-    if not wait and state.get('format') == 'english-fluency':
+    if (not wait or state.get('publication_mode')=='public') and state.get('format') == 'english-fluency':
         caption_id = state.get('caption_id')
         if not caption_id:
             raise RuntimeError('Saved English caption ID is missing')
@@ -177,8 +180,24 @@ def verify_run(store, client, run, channel, *, repair_tags=False, wait=True):
                    and track['snippet'].get('status') == 'serving'
                    and not track['snippet'].get('isDraft') for track in captions):
             raise RuntimeError('Saved English captions are not serving')
-    state.update(phase='verified_private', verification={'video_id': state['video_id'],
-        'hd': True, 'processed': True, 'metadata': True, 'private': True,
+    visibility='private'
+    if state.get('publication_mode')=='public':
+        if video['status']['privacyStatus']!='public':
+            state['publication_started']=True
+            store.save(key,state)
+            # Status-only update keeps the verified title, chapters, tags and captions.
+            status={field:video['status'][field] for field in
+                    ('license','embeddable','publicStatsViewable','selfDeclaredMadeForKids','containsSyntheticMedia')
+                    if field in video['status']}
+            status['privacyStatus']='public'
+            client.videos().update(part='status',body={'id':state['video_id'],'status':status}).execute(num_retries=3)
+        items=client.videos().list(part='snippet,status,processingDetails,contentDetails',
+            id=state['video_id']).execute(num_retries=3).get('items',[])
+        if not items or items[0]['status'].get('privacyStatus')!='public' or not validate_remote(items[0],state,channel):
+            raise RuntimeError('Public publication readback incomplete; preserve media and retry verification')
+        visibility='public'
+    state.update(phase='verified_'+visibility, verification={'video_id': state['video_id'],
+        'hd': True, 'processed': True, 'metadata': True, visibility: True,
         'tags_match': tags_match,
         'tag_order_normalized': tags_match and returned_tags != expected_tags})
     store.save(key, state)
@@ -240,7 +259,7 @@ def main(cleanup_media=True, *, include_previous=False):
         cleanup(store, run, state)
         if include_previous:
             cleanup_previous_runs(store, client, run, channel)
-    print(json.dumps({'run': run, 'video_id': state['video_id'], 'privacy': 'private', 'verified': True, 'cleanup_complete': cleanup_media}))
+    print(json.dumps({'run': run, 'video_id': state['video_id'], 'privacy': 'public' if state.get('phase')=='verified_public' else 'private', 'verified': True, 'cleanup_complete': cleanup_media}))
     return True
 
 
