@@ -13,3 +13,4 @@ Affected run 42808195140 was cancelled; old upload daily-42805069395 was verifie
 Owner requested this restart on 2026-11-10.
 
 Owner requested fresh video generation on 2026-11-11 after hardening Drive resumable upload retries for repeated HTTP 502 responses.
+New full generation requested 20261202T045139Z; daily schedule 00:00 Asia/Dhaka.
