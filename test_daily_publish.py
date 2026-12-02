@@ -264,7 +264,8 @@ class PublicPublicationTests(unittest.TestCase):
         from daily_publish import verify_run
         store,client,state,video,public=self.fixtures()
         client.videos().list().execute.return_value={'items':[video]}
-        with self.assertRaisesRegex(RuntimeError,'readback incomplete'):
+        from unittest.mock import patch
+        with patch('daily_publish.time.sleep'), self.assertRaisesRegex(RuntimeError,'readback incomplete'):
             verify_run(store,client,'daily-123','c')
         self.assertNotEqual(state['phase'],'verified_public')
         store.client.files().delete.assert_not_called()
@@ -276,3 +277,16 @@ class PublicPublicationTests(unittest.TestCase):
         state['phase']='verified_public';state['verification']['public']=True
         cleanup(fixture.store,fixture.run,state)
         fixture.store.client.files().delete.assert_called_once_with(fileId='file')
+
+class PublicationReadbackRecoveryTests(PublicPublicationTests):
+    def test_stale_private_readback_is_polled_without_repeating_status_update(self):
+        from daily_publish import verify_run
+        from unittest.mock import patch
+        store,client,state,video,public=self.fixtures()
+        client.videos().list().execute.side_effect=[{'items':[video]},{'items':[video]},{'items':[]},{'items':[public]}]
+        with patch('daily_publish.time.sleep') as sleep:
+            result=verify_run(store,client,'daily-123','c')
+        self.assertEqual(result['phase'],'verified_public')
+        self.assertEqual(sleep.call_count,2)
+        client.videos().update.assert_called_once()
+        client.videos().insert.assert_not_called()

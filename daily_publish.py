@@ -191,10 +191,16 @@ def verify_run(store, client, run, channel, *, repair_tags=False, wait=True):
                     if field in video['status']}
             status['privacyStatus']='public'
             client.videos().update(part='status',body={'id':state['video_id'],'status':status}).execute(num_retries=3)
-        items=client.videos().list(part='snippet,status,processingDetails,contentDetails',
-            id=state['video_id']).execute(num_retries=3).get('items',[])
-        if not items or items[0]['status'].get('privacyStatus')!='public' or not validate_remote(items[0],state,channel):
-            raise RuntimeError('Public publication readback incomplete; preserve media and retry verification')
+        for readback in range(12 if wait else 1):
+            items=client.videos().list(part='snippet,status,processingDetails,contentDetails',
+                id=state['video_id']).execute(num_retries=3).get('items',[])
+            if items and items[0]['status'].get('privacyStatus')=='public' and validate_remote(items[0],state,channel):
+                break
+            print(json.dumps({'check':'Public publication pending','attempt':readback+1,
+                'visibility':items[0].get('status',{}).get('privacyStatus') if items else 'unavailable'}),flush=True)
+            if readback == (11 if wait else 0):
+                raise RuntimeError('Public publication readback incomplete after bounded polling; preserve media and retry verification')
+            time.sleep(15)
         visibility='public'
     state.update(phase='verified_'+visibility, verification={'video_id': state['video_id'],
         'hd': True, 'processed': True, 'metadata': True, visibility: True,

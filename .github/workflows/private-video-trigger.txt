@@ -1,16 +1,1 @@
-Start one fresh full English fluency lesson using the current approved layout.
-Two Kokoro voices; Python mouth/body animation; complete arms and safe margins.
-Generate an original topic-specific yellow thumbnail and timed English subtitles.
-Use the required Learn English While You Sleep title, description and first tag.
-Upload privately to the existing verified channel, then verify HD, metadata and captions.
-Requested by the owner on 2026-11-10.
-
-Owner requested another full video using the updated 16-worker staged pipeline on 2026-11-10.
-Keep the existing production run; execute this request under the shared concurrency guard.
-
-Restart full 16-worker generation after fixing YouTube tag-order normalization verification.
-Affected run 42808195140 was cancelled; old upload daily-42805069395 was verified and its Drive cleanup completed successfully.
-Owner requested this restart on 2026-11-10.
-
-Owner requested fresh video generation on 2026-11-11 after hardening Drive resumable upload retries for repeated HTTP 502 responses.
-New full generation requested 20261202T045139Z; daily schedule 00:00 Asia/Dhaka.
+New full production generation requested after verified workflow error repairs. 2026-12-02T10:09:59.579105+00:00
