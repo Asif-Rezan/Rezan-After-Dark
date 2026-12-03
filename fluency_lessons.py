@@ -107,7 +107,7 @@ def validate_package(package):
     from PIL import Image,ImageDraw
     from fluency_render import font
     draw=ImageDraw.Draw(Image.new('RGB',(1,1)))
-    if any(draw.textlength(h,font=font(100,True))>735 for h in heads):raise ValueError('Headline too wide for mobile readability; use shorter complete words')
+    if any(draw.textlength(h,font=font(100,True))>685 for h in heads):raise ValueError('Headline too wide for mobile readability; use shorter complete words')
     subject=set(normalized_words(angle).split())-{'a','an','the','in','at','with','and','for','english','practice','conversation','speaking','your','a2'}
     if not subject.intersection(normalized_words(title).split()):raise ValueError('Title must name the actual lesson situation')
     if not subject.intersection(normalized_words(' '.join(heads)).split()):raise ValueError('Thumbnail must name the actual lesson situation')

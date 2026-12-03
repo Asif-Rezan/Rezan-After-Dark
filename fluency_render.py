@@ -107,11 +107,10 @@ def thumbnail(lesson, output, variant_key=None):
             raise ValueError('Empty thumbnail character asset')
         puppet = puppet.crop(bounds)
         if lesson.get('packaging_version')==2:
-            scale=max(450/puppet.width,688/puppet.height)
+            # Fit the entire silhouette; never crop fingers to fill the portrait slot.
+            scale=min(500/puppet.width,656/puppet.height)
             puppet=puppet.resize((round(puppet.width*scale),round(puppet.height*scale)),Image.Resampling.LANCZOS)
-            left=max(0,(puppet.width-450)//2)
-            puppet=puppet.crop((left,0,left+450,688))
-            x,y=820,32
+            x,y=766+(500-puppet.width)//2,48
         else:
             scale=min(420/puppet.width,745/puppet.height)
             puppet=puppet.resize((round(puppet.width*scale),round(puppet.height*scale)),Image.Resampling.LANCZOS)
@@ -133,14 +132,14 @@ def thumbnail(lesson, output, variant_key=None):
         sizes=[]
         for index,line in enumerate(lesson['headline']):
             size=150
-            while size>=100 and draw.textlength(line,font=font(size,True))>735:size-=1
+            while size>=100 and draw.textlength(line,font=font(size,True))>685:size-=1
             if size<100:raise ValueError('Thumbnail benefit exceeds mobile-safe text area; rewrite full words')
             face=font(size,True);sizes.append(size)
             draw.text((56,215+index*160),line,font=face,fill=INK if index==0 else TEAL,anchor='lt')
-        draw.rounded_rectangle((54,582,792,656),radius=15,fill='#E8F3F1')
-        draw.text((78,596),'LISTEN  /  REPEAT  /  SPEAK',font=font(36,True),fill=INK)
+        draw.rounded_rectangle((54,582,744,656),radius=15,fill='#E8F3F1')
+        draw.text((78,596),'LISTEN  /  REPEAT  /  SPEAK',font=font(34,True),fill=INK)
         import json
-        Path(output).with_suffix('.design.json').write_text(json.dumps(dict(version=2,character_count=1,presenter='Emma',headline=lesson['headline'],font_sizes=sizes,text_region=[54,200,800,550],character_region=[820,32,1280,720],learning_label=f"{lesson['level']} ENGLISH"),indent=2))
+        Path(output).with_suffix('.design.json').write_text(json.dumps(dict(version=2,character_count=1,presenter='Emma',headline=lesson['headline'],font_sizes=sizes,text_region=[54,200,750,550],character_region=[766,48,1266,704],learning_label=f"{lesson['level']} ENGLISH"),indent=2))
     else:
         for index, line in enumerate(lesson['headline']):
             face = font(108, True)
