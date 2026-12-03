@@ -105,11 +105,24 @@ def thumbnail(lesson, output, variant_key=None):
         if bounds is None:
             raise ValueError('Empty thumbnail character asset')
         puppet = puppet.crop(bounds)
-        scale = min((210 if lesson.get('packaging_version')==2 else 420) / puppet.width, (490 if lesson.get('packaging_version')==2 else 745) / puppet.height)
+        scale = min((350 if lesson.get('packaging_version')==2 else 420) / puppet.width, (600 if lesson.get('packaging_version')==2 else 745) / puppet.height)
         puppet = puppet.resize((round(puppet.width * scale), round(puppet.height * scale)),
                                Image.Resampling.LANCZOS)
-        x = (830+side*220) if lesson.get('packaging_version')==2 else (6 if side==0 else im.width-6-puppet.width)
-        im.paste(puppet, (x, max(12, im.height - puppet.height)))
+        x = (820 if side==0 else 924) if lesson.get('packaging_version')==2 else (6 if side==0 else im.width-6-puppet.width)
+        y = (32 if side==0 else 320) if lesson.get('packaging_version')==2 else max(12, im.height-puppet.height)
+        if lesson.get('packaging_version')==2:
+            # Remove only border-connected white, preserving white eyes and clothing.
+            difference=ImageChops.difference(puppet,Image.new('RGB',puppet.size,'white')).convert('L').point(lambda value:255 if value>18 else 0)
+            exterior=Image.new('L',(puppet.width+2,puppet.height+2),0)
+            exterior.paste(difference,(1,1));ImageDraw.floodfill(exterior,(0,0),128)
+            alpha=exterior.crop((1,1,puppet.width+1,puppet.height+1)).point(lambda value:0 if value==128 else 255)
+            if side==0:
+                fade=Image.new('L',puppet.size,255);fade_draw=ImageDraw.Draw(fade)
+                for row in range(max(0,puppet.height-70),puppet.height):
+                    fade_draw.line((0,row,puppet.width,row),fill=round(255*(puppet.height-1-row)/70))
+                alpha=ImageChops.multiply(alpha,fade)
+            im.paste(puppet,(x,y),alpha)
+        else:im.paste(puppet,(x,y))
 
     draw = ImageDraw.Draw(im)
     if lesson.get('packaging_version')==2:
@@ -125,7 +138,7 @@ def thumbnail(lesson, output, variant_key=None):
         draw.rounded_rectangle((54,582,792,656),radius=15,fill='#E8F3F1')
         draw.text((78,596),'LISTEN  /  REPEAT  /  SPEAK',font=font(36,True),fill=INK)
         import json
-        Path(output).with_suffix('.design.json').write_text(json.dumps(dict(version=2,headline=lesson['headline'],font_sizes=sizes,text_region=[54,200,800,550],character_region=[830,200,1280,720],learning_label=f"{lesson['level']} ENGLISH"),indent=2))
+        Path(output).with_suffix('.design.json').write_text(json.dumps(dict(version=2,headline=lesson['headline'],font_sizes=sizes,text_region=[54,200,800,550],character_region=[820,32,1280,720],learning_label=f"{lesson['level']} ENGLISH"),indent=2))
     else:
         for index, line in enumerate(lesson['headline']):
             face = font(108, True)
