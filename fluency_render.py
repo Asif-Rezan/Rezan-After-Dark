@@ -105,19 +105,34 @@ def thumbnail(lesson, output, variant_key=None):
         if bounds is None:
             raise ValueError('Empty thumbnail character asset')
         puppet = puppet.crop(bounds)
-        scale = min(420 / puppet.width, 745 / puppet.height)
+        scale = min((210 if lesson.get('packaging_version')==2 else 420) / puppet.width, (490 if lesson.get('packaging_version')==2 else 745) / puppet.height)
         puppet = puppet.resize((round(puppet.width * scale), round(puppet.height * scale)),
                                Image.Resampling.LANCZOS)
-        x = 6 if side == 0 else im.width - 6 - puppet.width
+        x = (830+side*220) if lesson.get('packaging_version')==2 else (6 if side==0 else im.width-6-puppet.width)
         im.paste(puppet, (x, max(12, im.height - puppet.height)))
 
     draw = ImageDraw.Draw(im)
-    for index, line in enumerate(lesson['headline']):
-        face = font(108, True)
-        while draw.textlength(line, font=face) > 410:
-            face = font(face.size - 1, True)
-        draw.text((640, 236 + index * 116), line, font=face,
-                  fill='#176B61' if index == 1 else INK, anchor='mm')
+    if lesson.get('packaging_version')==2:
+        draw.rounded_rectangle((54,62,415,128),radius=18,fill='#FFE04B')
+        draw.text((76,71),f"{lesson['level']} ENGLISH",font=font(39,True),fill=INK)
+        sizes=[]
+        for index,line in enumerate(lesson['headline']):
+            size=150
+            while size>=100 and draw.textlength(line,font=font(size,True))>735:size-=1
+            if size<100:raise ValueError('Thumbnail benefit exceeds mobile-safe text area; rewrite full words')
+            face=font(size,True);sizes.append(size)
+            draw.text((56,215+index*160),line,font=face,fill=INK if index==0 else TEAL,anchor='lt')
+        draw.rounded_rectangle((54,582,792,656),radius=15,fill='#E8F3F1')
+        draw.text((78,596),'LISTEN  /  REPEAT  /  SPEAK',font=font(36,True),fill=INK)
+        import json
+        Path(output).with_suffix('.design.json').write_text(json.dumps(dict(version=2,headline=lesson['headline'],font_sizes=sizes,text_region=[54,200,800,550],character_region=[830,200,1280,720],learning_label=f"{lesson['level']} ENGLISH"),indent=2))
+    else:
+        for index, line in enumerate(lesson['headline']):
+            face = font(108, True)
+            while draw.textlength(line, font=face) > 410:
+                face = font(face.size - 1, True)
+            draw.text((640, 236 + index * 116), line, font=face,
+                      fill='#176B61' if index == 1 else INK, anchor='mm')
     im.save(output)
 
 

@@ -31,9 +31,11 @@ def validate_lesson(lesson):
         if not isinstance(text, str) or not text.strip() or len(text) > limit or '\n' in text:
             raise ValueError(f'Invalid lesson {field}')
     heads = lesson.get('headline')
-    if (not isinstance(heads, list) or len(heads) != 3
-            or any(not isinstance(h, str) or not re.fullmatch(r"[A-Z0-9 '-]{1,18}", h) for h in heads)):
+    if (not isinstance(heads, list) or len(heads) not in (2,3)
+            or any(not isinstance(h, str) or not re.fullmatch(r"[A-Z0-9 '-]{1,22}", h) for h in heads)):
         raise ValueError('Thumbnail needs three short uppercase headline lines')
+    if lesson.get('packaging_version')==2:
+        validate_package(dict(angle=lesson['topic'],title=lesson['title'],description=lesson['description'],headline=heads,tags=lesson.get('tags')))
     tags = lesson.get('tags')
     if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags) or len(','.join(tags)) > 400:
         raise ValueError('Invalid lesson tags')
@@ -93,6 +95,33 @@ def lesson_dialogue_hashes(lesson):
     return hashes
 
 
+POWER_WORDS=('Practical','Essential','Confident','Simple','Useful','Powerful')
+
+def validate_package(package):
+    angle=package['angle'].strip();title=package['title'].strip();description=package['description'].strip()
+    heads=package['headline'];tags=package['tags']
+    if not 8<=len(angle)<=48 or any(ord(c)<32 for c in angle):raise ValueError('Invalid lesson angle')
+    if not 25<=len(title)<=95 or not re.search(r'\bA2\b',title) or not re.search(r'\bEnglish\b',title,re.I) or not re.search(r'\b(conversation|speaking|listening)\b',title,re.I):raise ValueError('Title needs A2 English and a learning search phrase')
+    if not any(re.search(r'\b'+word+r'\b',title,re.I) for word in POWER_WORDS):raise ValueError('Use one relevant truthful power word')
+    if not isinstance(heads,list) or len(heads)!=2 or any(not re.fullmatch(r"[A-Z0-9 '-]{1,22}",h) for h in heads) or not 4<=len(' '.join(heads).split())<=7:raise ValueError('Use one complete 4-7 word learning benefit over two short lines; never truncate words')
+    from PIL import Image,ImageDraw
+    from fluency_render import font
+    draw=ImageDraw.Draw(Image.new('RGB',(1,1)))
+    if any(draw.textlength(h,font=font(100,True))>735 for h in heads):raise ValueError('Headline too wide for mobile readability; use shorter complete words')
+    subject=set(normalized_words(angle).split())-{'a','an','the','in','at','with','and','for','english','practice','conversation','speaking','your','a2'}
+    if not subject.intersection(normalized_words(title).split()):raise ValueError('Title must name the actual lesson situation')
+    if not subject.intersection(normalized_words(' '.join(heads)).split()):raise ValueError('Thumbnail must name the actual lesson situation')
+    if not 160<=len(description)<=1200 or '\n' in description:raise ValueError('Use one natural search-focused description paragraph')
+    if not re.search(r'\b(practical|essential|confident|confidence|simple|useful|clear|powerful)\b',description,re.I):raise ValueError('Description needs a natural benefit or power word')
+    for phrase in ['English conversation practice','English speaking practice','A2','shadowing','listen and repeat']:
+        if phrase.casefold() not in description.casefold():raise ValueError('Description missing accurate learning phrase: '+phrase)
+    if not 8<=len(tags)<=12 or len(','.join(tags))>400 or len({x.casefold() for x in tags})!=len(tags):raise ValueError('Use 8-12 distinct relevant search tags within budget')
+    if any(not isinstance(t,str) or not 1<=len(t)<=40 for t in tags):raise ValueError('Invalid keyword tag')
+    copy=' '.join([title,description,*heads,*tags])
+    if re.search(r'while you sleep|overnight|guarantee|fluent in|instant fluency|native in',copy,re.I):raise ValueError('Packaging must not promise unprovided or guaranteed learning outcomes')
+    return package
+
+
 def generate_lesson(day, previous, ask=None):
     """Three different situations within one topic; never pad duration with filler."""
     if ask is None:
@@ -105,9 +134,13 @@ def generate_lesson(day, previous, ask=None):
     recent = {item.get('topic_id') for item in previous[-8:]}
     available = [topic for topic in TOPICS if topic[0] not in recent] or TOPICS
     topic_id, topic, headline = available[dt.date.fromisoformat(day).toordinal() % len(available)]
-    package_schema = {'type':'object','properties':{'angle':{'type':'string','minLength':8,'maxLength':48},
-        'headline':{'type':'array','minItems':3,'maxItems':3,'items':{'type':'string','pattern':"^[A-Z0-9 '-]{1,18}$"}}},
-        'required':['angle','headline'],'additionalProperties':False}
+    package_schema = {'type':'object','properties':{
+        'angle':{'type':'string','minLength':8,'maxLength':48},
+        'title':{'type':'string','minLength':25,'maxLength':95},
+        'description':{'type':'string','minLength':160,'maxLength':1200},
+        'tags':{'type':'array','minItems':8,'maxItems':12,'items':{'type':'string','minLength':1,'maxLength':40}},
+        'headline':{'type':'array','minItems':2,'maxItems':2,'items':{'type':'string','pattern':"^[A-Z0-9 '-]{1,22}$"}}},
+        'required':['angle','title','description','tags','headline'],'additionalProperties':False}
     # Keep same-topic history even after it leaves the short topic rotation window.
     packaging_history = [dict(title=item.get('title',''), headline=item.get('headline',[]))
                          for item in previous if item.get('topic_id') == topic_id][-12:]
@@ -116,19 +149,27 @@ def generate_lesson(day, previous, ask=None):
     seen_titles = {normalized_words(item.get('title', '')) for item in previous}
     seen_dialogues = {digest for item in previous for digest in item.get('dialogue_hashes', [])}
     last_variant = max((item.get('thumbnail_variant', -1) for item in previous), default=-1)
+    feedback=''
     for attempt in range(3):
-        package = ask(f'Plan a fresh A2 adult English lesson about {topic}. Return angle: a specific everyday situation, max 48 characters, and headline: exactly three short uppercase thumbnail lines, each at most 18 characters. Make the headline clearly about this situation. Avoid these earlier titles and headlines: {json.dumps(packaging_history)}. Attempt {attempt + 1}: the complete headline and title must be different from earlier videos. No fluency guarantees, no claims about subconscious learning. JSON only.', package_schema)
-        angle = package['angle'].strip()
-        headline = package['headline']
-        if not 8 <= len(angle) <= 48 or any(ord(c)<32 for c in angle):
-            raise ValueError('Invalid lesson angle')
-        power=('Practical','Essential','Confident')[dt.date.fromisoformat(day).toordinal()%3]
-        title = f'{angle} | {power} A2 English Conversation'
-        if normalized_words(' '.join(headline)) not in seen_headlines and normalized_words(title) not in seen_titles:
+        prompt=(f'Plan a fresh A2 adult English lesson about {topic}. Return angle: one specific everyday situation, max 48 characters. '
+                'Create a search-focused title under 95 characters naming that situation, A2 English and conversation/speaking/listening practice. '
+                'Include ONE truthful power word: '+', '.join(POWER_WORDS)+'. Lead with the learner need, not vague hype. '
+                'Headline: ONE complete 4-7 word learning benefit over exactly TWO uppercase lines, max 22 characters per line. '
+                'Name the actual situation and what the learner can practice, e.g. ORDER COFFEE / WITH CONFIDENCE. Never chop words to meet length. '
+                'Do not give three dialogue quotes; the renderer separately labels A2 ENGLISH and LISTEN REPEAT SPEAK. '
+                'Description: one original 160-1200 character paragraph, naturally include English conversation practice, English speaking practice, A2, shadowing, listen and repeat. '
+                'Use one or two natural benefit words such as practical, clear, useful or confidence in the description. Mention this specific situation early and explain three dialogues, subtitles and speaking pauses. Do not claim grammar lessons, exams, music, sleep learning or guaranteed fluency. '
+                'Return 8-12 unique relevant tags, each <=40 characters, total <=400 characters. No keyword dump or unrelated trending terms. '
+                f'Avoid these earlier titles/headlines: {json.dumps(packaging_history)}. JSON only. '+feedback)
+        try:
+            package=validate_package(ask(prompt,package_schema))
+            angle=package['angle'].strip();headline=package['headline'];title=package['title'].strip()
+            if normalized_words(' '.join(headline)) in seen_headlines or normalized_words(title) in seen_titles:raise ValueError('Duplicate title or thumbnail headline')
             break
-        packaging_history.append(dict(title=title, headline=headline))
+        except (ValueError,KeyError,TypeError) as error:
+            feedback=f'Repair attempt {attempt+1}: {str(error)[:240]}. Use new complete wording.'
     else:
-        raise ValueError('Duplicate title or thumbnail headline after three attempts')
+        raise ValueError('Duplicate title or invalid lesson packaging after three attempts: '+feedback)
     topic = angle
     turns = [dict(speaker='Emma', text=f"Let's practice {topic.lower()}. Listen first, then speak with us.",
                   section='LISTEN', pause=.6)]
@@ -178,6 +219,6 @@ No fluency guarantees. Return only the requested JSON dialogue.'''
     turns.append(dict(speaker='Emma', text='Well done! Try these phrases in your own conversation today.',
                       section='FINISH', pause=1.))
     return validate_lesson(dict(format='english-fluency', level='A2', topic_id=topic_id, topic=topic,
-        title=title, headline=headline, thumbnail_variant=last_variant + 1,
-        description=f'Practice {topic.lower()} in English with three original A2 conversations. Build confidence with clear listening practice, sentence shadowing and guided speaking turns with Alex and Emma. Listen to each dialogue, repeat aloud during the pauses, then answer the role-play questions in your own words. English subtitles help you follow everyday vocabulary and useful phrases. Designed for adult learners who want practical everyday English conversation practice.',
-        tags=['English conversation practice', f'{topic} in English', 'A2 English conversation', 'English listening practice', 'English speaking practice', 'English shadowing practice', 'daily English conversation', 'English for beginners', 'listen and repeat English', 'English role play'], turns=turns))
+        title=title, headline=headline, packaging_version=2, thumbnail_variant=last_variant + 1,
+        description=package['description'].strip(),
+        tags=package['tags'], turns=turns))

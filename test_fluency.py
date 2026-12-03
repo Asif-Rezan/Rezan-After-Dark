@@ -12,6 +12,12 @@ from fluency_video import prepare_audio, digest, daily
 
 EXAMPLE = Path(__file__).parent/'examples'/'ordering-coffee.json'
 
+def package():
+    return dict(angle='Ordering Coffee Politely',headline=['ORDER COFFEE','WITH CONFIDENCE'],
+        title='Order Coffee Politely | Essential A2 English Conversation',
+        description='Build confidence ordering coffee with A2 English conversation practice. These three original dialogues include English speaking practice, shadowing, listen and repeat activities, subtitles and pauses for your own answers.',
+        tags=['order coffee in English','A2 English conversation','English speaking practice','English conversation practice','English listening practice','English shadowing','listen and repeat','cafe English phrases'])
+
 class FluencyTests(unittest.TestCase):
     def setUp(self):
         self.lesson = json.loads(EXAMPLE.read_text())
@@ -29,7 +35,7 @@ class FluencyTests(unittest.TestCase):
     def test_generated_lessons_rotate_topic_and_include_learning_practice(self):
         def ask(prompt, schema):
             if 'headline' in schema['properties']:
-                return {'angle':'Ordering Coffee Politely','headline':['ORDER','COFFEE','POLITELY']}
+                return package()
             situation = prompt.split('Situation ')[1].split(' ')[0]
             return {'dialogue':{f'line_{i+1:02}':
                 f'Could you please tell me what you would like for order {situation}?' if i%2==0 else
@@ -48,7 +54,7 @@ class FluencyTests(unittest.TestCase):
 
         def ask(prompt, schema):
             if 'headline' in schema['properties']:
-                return {'angle': 'Ordering Coffee Politely', 'headline': ['ORDER', 'COFFEE', 'POLITELY']}
+                return package()
             return {'dialogue': {f'line_{i:02}': line.upper() for i in range(1, 17)}}
 
         with self.assertRaisesRegex(ValueError, 'Generated dialogue failed validation'):
@@ -256,11 +262,44 @@ class FluencyUploadTests(unittest.TestCase):
         calls=[]
         def ask(prompt,schema):
             calls.append(prompt)
-            return {'angle':'Ordering Coffee Politely','headline':['ORDER','COFFEE','POLITELY']}
+            return package()
         history=[{'topic_id':topic[0], 'title':PREFIX+' | Ordering Coffee Politely | A2 Practice',
-                  'headline':['ORDER','COFFEE','POLITELY']} for topic in TOPICS]
+                  'headline':package()['headline']} for topic in TOPICS]
         with self.assertRaisesRegex(ValueError,'Duplicate title'):
             generate_lesson('2026-11-10',history,ask)
         self.assertEqual(len(calls),3)
 
 if __name__=='__main__': unittest.main()
+
+class BenefitPackagingTests(unittest.TestCase):
+    def test_search_terms_power_word_and_truthful_copy_are_required(self):
+        from fluency_lessons import validate_package
+        validate_package(package())
+        for field,value in [('title','A2 English conversation about coffee'),('description','A useful lesson.'),('headline',['HIDDEN SECRET','WATCH THIS NOW']),('title','Order Coffee | Essential English While You Sleep A2')]:
+            bad=package();bad[field]=value
+            with self.assertRaises(ValueError):validate_package(bad)
+    def test_oversized_copy_is_rewritten_instead_of_shrunk_or_cut(self):
+        from fluency_lessons import validate_package
+        bad=package();bad['headline']=['ORDER COFFEE POLITELY','WITH CONFIDENCE TODAY']
+        with self.assertRaises(ValueError):validate_package(bad)
+    def test_new_layout_has_mobile_sized_type_and_no_character_overlap(self):
+        package_data=package();package_data.update(level='A2',packaging_version=2,thumbnail_variant=2)
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/'thumbnail.png';thumbnail(package_data,path)
+            receipt=json.loads(path.with_suffix('.design.json').read_text())
+            self.assertGreaterEqual(min(receipt['font_sizes']),100)
+            self.assertLess(receipt['text_region'][2],receipt['character_region'][0])
+            self.assertEqual(receipt['headline'],package_data['headline'])
+    def test_invalid_package_retries_before_generating_dialogue(self):
+        calls=[]
+        def ask(prompt,schema):
+            calls.append(prompt)
+            if len(calls)==1:
+                bad=package();bad['headline']=['TOO MANY WORDS HERE','ANOTHER VERY LONG LINE'];return bad
+            if 'headline' in schema['properties']:return package()
+            situation=prompt.split('Situation ')[1].split(' ')[0]
+            return {'dialogue':{f'line_{i+1:02}':f'Could you please tell me what you would like for order {situation}?' if i%2==0 else 'I would like a small coffee with oat milk please.' for i in range(16)}}
+        result=generate_lesson('2026-11-10',[],ask)
+        self.assertEqual(result['packaging_version'],2)
+        self.assertEqual(len(calls),5)
+        self.assertIn('Repair attempt',calls[1])
