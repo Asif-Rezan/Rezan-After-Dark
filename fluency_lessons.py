@@ -122,6 +122,20 @@ def validate_package(package):
     return package
 
 
+def repair_title(package,ask):
+    # Constrain semantic fields, then add truthful search labels in code.
+    schema={'type':'object','properties':{
+        'power':{'type':'string','enum':list(POWER_WORDS)},
+        'situation':{'type':'string','minLength':8,'maxLength':44}},
+        'required':['power','situation'],'additionalProperties':False}
+    value=ask('Rewrite only the specific situation phrase for this A2 English conversation lesson: '+package['angle']+
+              '. Return power: one allowed benefit word, and situation: a natural 8-44 character phrase naming the actual situation. '
+              'Do not include A2, English, conversation practice or a duration; those accurate labels are added separately.',schema)
+    from jsonschema import validate,ValidationError
+    try:validate(value,schema)
+    except ValidationError:raise ValueError('Title repair fields failed validation') from None
+    return dict(package,title=value['power']+' '+value['situation']+' | A2 English Conversation Practice')
+
 def generate_lesson(day, previous, ask=None):
     """Three different situations within one topic; never pad duration with filler."""
     if ask is None:
@@ -162,7 +176,10 @@ def generate_lesson(day, previous, ask=None):
                 'Return 8-12 unique relevant tags, each <=40 characters, total <=400 characters. No keyword dump or unrelated trending terms. '
                 f'Avoid these earlier titles/headlines: {json.dumps(packaging_history)}. JSON only. '+feedback)
         try:
-            package=validate_package(ask(prompt,package_schema))
+            package=ask(prompt,package_schema)
+            if not all(re.search(pattern,package.get('title',''),re.I) for pattern in (r'\bA2\b',r'\bEnglish\b',r'\b(conversation|speaking|listening)\b')):
+                package=repair_title(package,ask)
+            package=validate_package(package)
             angle=package['angle'].strip();headline=package['headline'];title=package['title'].strip()
             if normalized_words(' '.join(headline)) in seen_headlines or normalized_words(title) in seen_titles:raise ValueError('Duplicate title or thumbnail headline')
             break

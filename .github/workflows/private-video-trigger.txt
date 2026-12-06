@@ -1,1 +1,1 @@
-Start full generation after native grammar crash fix: 2026-12-06T05:09:27.069174+00:00
+Start full generation after search title recovery fix: 2026-12-06T08:35:02.180163+00:00
