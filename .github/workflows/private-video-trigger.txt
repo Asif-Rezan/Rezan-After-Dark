@@ -1,1 +1,1 @@
-Owner requested a new full production generation using latest main: 2026-12-03T05:17:29.715118+00:00
+Start full generation after native grammar crash fix: 2026-12-06T05:09:27.069174+00:00

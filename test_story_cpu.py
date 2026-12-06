@@ -39,6 +39,16 @@ class QwenTests(unittest.TestCase):
         self.assertNotIn('reasoning_effort', sent)
         self.assertIn('JSON Schema', sent['messages'][-1]['content'])
 
+    def test_large_prose_bounds_stay_in_python_not_native_grammar(self):
+        payload=self.payload();schema=payload['response_format']['json_schema']['schema']
+        schema['properties']={'ready':{'type':'string','minLength':160,'maxLength':1200,'pattern':'^A+$'}}
+        model=self.model(create_chat_completion=Mock(side_effect=[self.result('{"ready":"short"}'),self.result(json.dumps({'ready':'A'*160}))]))
+        with patch.object(s,'load_model',return_value=model):s.request_story('chat/completions',payload)
+        sent=model.create_chat_completion.call_args.kwargs['response_format']['schema']
+        self.assertEqual(sent['properties']['ready'],{'type':'string'})
+        self.assertEqual(model.create_chat_completion.call_count,2)
+        self.assertEqual(schema['properties']['ready']['maxLength'],1200)
+
     def test_invalid_type_extra_fields_and_truncation_never_accepted(self):
         for content, finish in [('{"ready":"yes"}', 'stop'),
                                 ('{"ready":true,"extra":1}', 'stop'),
