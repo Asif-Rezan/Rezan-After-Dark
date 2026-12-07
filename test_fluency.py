@@ -296,7 +296,7 @@ class BenefitPackagingTests(unittest.TestCase):
             calls.append(prompt)
             if len(calls)==1:
                 bad=package();bad['headline']=['TOO MANY WORDS HERE','ANOTHER VERY LONG LINE'];return bad
-            if 'benefit' in schema['properties']:return {'benefit':'ORDER COFFEE WITH CONFIDENCE'}
+            if 'benefit' in schema['properties']:return {'action':'ORDER COFFEE','benefit':'WITH CONFIDENCE'}
             if 'headline' in schema['properties']:return package()
             situation=prompt.split('Situation ')[1].split(' ')[0]
             return {'dialogue':{f'line_{i+1:02}':f'Could you please tell me what you would like for order {situation}?' if i%2==0 else 'I would like a small coffee with oat milk please.' for i in range(16)}}

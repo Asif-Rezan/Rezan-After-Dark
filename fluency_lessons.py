@@ -150,12 +150,28 @@ def repair_headline(package,ask):
     current=package.get('headline',[])
     lines=split(' '.join(current)) if isinstance(current,list) and all(isinstance(x,str) for x in current) else None
     if lines:return dict(package,headline=lines)
-    schema={'type':'object','properties':{'benefit':{'type':'string','maxLength':43}},'required':['benefit'],'additionalProperties':False}
-    value=ask('Write ONLY one complete 4-7 word thumbnail learning benefit for this actual English lesson: '+package['angle']+
-              '. Name its situation and a practical learner benefit. Short words, 43 characters maximum. No punctuation, labels, hype, generic speak English or quotes. Previous rejected wording: '+str(current),schema)
-    lines=split(value.get('benefit',''))
-    if not lines:raise ValueError('Headline repair must fit two readable complete lines')
-    return dict(package,headline=lines)
+    # Ask for the two actual lines, not a long slogan that may have no legal split.
+    schema={'type':'object','properties':{
+        'action':{'type':'string','maxLength':18},
+        'benefit':{'type':'string','maxLength':18}},
+        'required':['action','benefit'],'additionalProperties':False}
+    rejected=[]
+    for attempt in range(3):
+        value=ask('Repair ONLY the thumbnail learning benefit for this actual English lesson: '+package['angle']+
+            '. Return action: two short words naming the practical situation; benefit: two or three short words completing the promise. '
+            'Each line at most 18 characters. Together 4-5 words, natural complete wording. '
+            'Examples describe structure only, never copy: ORDER COFFEE / WITH CONFIDENCE. '
+            'No punctuation, labels, hype or generic speak English. Keep words short. '
+            'Rejected candidates: '+str(rejected)+'. Original wording: '+str(current)+f'. New repair variation {attempt+1}.',schema)
+        if not isinstance(value,dict):rejected.append('Invalid structure');continue
+        action=value.get('action','');benefit=value.get('benefit','')
+        if not isinstance(action,str) or not isinstance(benefit,str):rejected.append('Invalid text fields');continue
+        candidate=[action.upper().strip(),benefit.upper().strip()]
+        if (len(candidate[0].split())==2 and 2<=len(candidate[1].split())<=3 and
+            all(re.fullmatch(r"[A-Z0-9 '-]{1,18}",line) and draw.textlength(line,font=font(100,True))<=685 for line in candidate)):
+            return dict(package,headline=candidate)
+        rejected.append(candidate)
+    raise ValueError('Headline-only repair exhausted three measured short-line attempts')
 
 def generate_lesson(day, previous, ask=None):
     """Three different situations within one topic; never pad duration with filler."""

@@ -18,5 +18,22 @@ class HeadlineRepairTests(unittest.TestCase):
  def test_invalid_count_repaired_in_small_request(self):
   from fluency_lessons import repair_headline
   p=dict(angle='Ordering coffee',headline=['COFFEE','PLEASE'])
-  result=repair_headline(p,lambda *args:dict(benefit='ORDER COFFEE WITH CONFIDENCE'))
+  result=repair_headline(p,lambda *args:dict(action='ORDER COFFEE',benefit='WITH CONFIDENCE'))
   self.assertEqual(' '.join(result['headline']),'ORDER COFFEE WITH CONFIDENCE')
+
+ def test_long_repair_retries_only_headline_with_feedback(self):
+  from fluency_lessons import repair_headline
+  p=dict(angle='Ordering coffee',title='Keep original title',headline=['COFFEE','PLEASE'])
+  calls=[]
+  def ask(prompt,schema):
+   calls.append(prompt)
+   return dict(action='UNNECESSARILY WIDE WORDS',benefit='WITH CONFIDENCE') if len(calls)==1 else dict(action='ORDER COFFEE',benefit='WITH CONFIDENCE')
+  result=repair_headline(p,ask)
+  self.assertEqual(result['title'],p['title']);self.assertEqual(len(calls),2)
+  self.assertIn('UNNECESSARILY WIDE WORDS',calls[1])
+ def test_bad_repair_is_bounded(self):
+  from fluency_lessons import repair_headline
+  calls=[]
+  def ask(*args):calls.append(1);return dict(action='TOO MANY WORDS HERE',benefit='MORE WORDS HERE AGAIN')
+  with self.assertRaisesRegex(ValueError,'three measured'):repair_headline(dict(angle='Coffee',headline=['A']),ask)
+  self.assertEqual(len(calls),3)
