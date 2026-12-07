@@ -136,6 +136,27 @@ def repair_title(package,ask):
     except ValidationError:raise ValueError('Title repair fields failed validation') from None
     return dict(package,title=value['power']+' '+value['situation']+' | A2 English Conversation Practice')
 
+def repair_headline(package,ask):
+    from PIL import Image,ImageDraw
+    from fluency_render import font
+    draw=ImageDraw.Draw(Image.new('RGB',(1,1)))
+    def split(phrase):
+        words=phrase.upper().split()
+        if not 4<=len(words)<=7:return None
+        options=[[' '.join(words[:i]),' '.join(words[i:])] for i in range(1,len(words))]
+        options=[lines for lines in options if all(re.fullmatch(r"[A-Z0-9 '-]{1,22}",line) and draw.textlength(line,font=font(100,True))<=685 for line in lines)]
+        return min(options,key=lambda lines:abs(len(lines[0])-len(lines[1]))) if options else None
+    # Reflow valid AI words without ever truncating a word or dropping a benefit.
+    current=package.get('headline',[])
+    lines=split(' '.join(current)) if isinstance(current,list) and all(isinstance(x,str) for x in current) else None
+    if lines:return dict(package,headline=lines)
+    schema={'type':'object','properties':{'benefit':{'type':'string','maxLength':43}},'required':['benefit'],'additionalProperties':False}
+    value=ask('Write ONLY one complete 4-7 word thumbnail learning benefit for this actual English lesson: '+package['angle']+
+              '. Name its situation and a practical learner benefit. Short words, 43 characters maximum. No punctuation, labels, hype, generic speak English or quotes. Previous rejected wording: '+str(current),schema)
+    lines=split(value.get('benefit',''))
+    if not lines:raise ValueError('Headline repair must fit two readable complete lines')
+    return dict(package,headline=lines)
+
 def generate_lesson(day, previous, ask=None):
     """Three different situations within one topic; never pad duration with filler."""
     if ask is None:
@@ -179,6 +200,7 @@ def generate_lesson(day, previous, ask=None):
             package=ask(prompt,package_schema)
             if not all(re.search(pattern,package.get('title',''),re.I) for pattern in (r'\bA2\b',r'\bEnglish\b',r'\b(conversation|speaking|listening)\b')):
                 package=repair_title(package,ask)
+            package=repair_headline(package,ask)
             package=validate_package(package)
             angle=package['angle'].strip();headline=package['headline'];title=package['title'].strip()
             if normalized_words(' '.join(headline)) in seen_headlines or normalized_words(title) in seen_titles:raise ValueError('Duplicate title or thumbnail headline')

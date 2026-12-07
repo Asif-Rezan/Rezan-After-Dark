@@ -98,3 +98,5 @@ New episode packaging (version 2) is AI-written: a situation-specific title with
 Generation recovery (2026-12-06): Long prose minLength/maxLength and regex constraints are validated against the original JSON schema in Python. Native inference receives a simplified schema to prevent llama.cpp grammar expansion crashes; required fields, types and array structure remain constrained.
 
 Missing search labels trigger title-only repair. AI chooses a situation phrase and benefit word; the renderer-independent planner adds the accurate A2 English Conversation Practice label and validates relevance and uniqueness normally.
+
+Headline packaging recovery: preserve all complete AI-authored words when reflowing 4-7 word benefits into two readable lines. If word count cannot fit, request only a new concise situation-specific benefit. Normal relevance, uniqueness and readability validation stays enabled; do not discard the whole package solely to resize the headline.

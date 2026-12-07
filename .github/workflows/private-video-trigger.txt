@@ -1,1 +1,1 @@
-Start full generation after search title recovery fix: 2026-12-06T08:35:02.180163+00:00
+Regenerate lesson after targeted readable headline recovery: 2026-12-07T04:42:02.059834+00:00
