@@ -49,6 +49,16 @@ class QwenTests(unittest.TestCase):
         self.assertEqual(model.create_chat_completion.call_count,2)
         self.assertEqual(schema['properties']['ready']['maxLength'],1200)
 
+    def test_short_headline_bounds_and_corrective_feedback(self):
+        payload=self.payload()
+        payload['response_format']['json_schema']['schema']['properties']['ready']={'type':'string','maxLength':18}
+        model=self.model(create_chat_completion=Mock(side_effect=[self.result(json.dumps({'ready':'A'*19})),self.result(json.dumps({'ready':'ORDER COFFEE'}))]))
+        with patch.object(s,'load_model',return_value=model):s.request_story('chat/completions',payload)
+        calls=model.create_chat_completion.call_args_list
+        self.assertEqual(calls[0].kwargs['response_format']['schema']['properties']['ready']['maxLength'],18)
+        self.assertIn('maxLength',calls[1].kwargs['messages'][-1]['content'])
+        self.assertNotIn('A'*19,calls[1].kwargs['messages'][-1]['content'])
+
     def test_invalid_type_extra_fields_and_truncation_never_accepted(self):
         for content, finish in [('{"ready":"yes"}', 'stop'),
                                 ('{"ready":true,"extra":1}', 'stop'),

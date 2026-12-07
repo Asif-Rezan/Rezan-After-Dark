@@ -80,7 +80,9 @@ def request_story(endpoint, payload):
     grammar_schema=copy.deepcopy(schema)
     def simplify(node):
         if isinstance(node,dict):
-            node.pop('minLength',None);node.pop('maxLength',None);node.pop('pattern',None)
+            node.pop('minLength',None);node.pop('pattern',None)
+            if not isinstance(node.get('maxLength'),int) or node['maxLength']>32:
+                node.pop('maxLength',None)
             for value in node.values():simplify(value)
         elif isinstance(node,list):
             for value in node:simplify(value)
@@ -91,23 +93,36 @@ def request_story(endpoint, payload):
                         for message in messages) + 32
     if prompt_tokens + limit > CONTEXT_TOKENS:
         raise StoryGenerationError('Qwen context budget exceeded; reduce recent-story context')
+    feedback = ''
     for attempt in range(3):
+        attempt_messages = copy.deepcopy(messages)
+        if feedback:
+            if prompt_tokens + len(model.tokenize(feedback.encode(), add_bos=False)) + 16 + limit > CONTEXT_TOKENS:
+                raise StoryGenerationError('Qwen context budget exceeded during validation repair')
+            attempt_messages.append({'role':'user','content':feedback})
         started = time.monotonic()
         try:
-            result = model.create_chat_completion(messages=messages,
+            result = model.create_chat_completion(messages=attempt_messages,
                 response_format={'type': 'json_object', 'schema': grammar_schema},
                 max_tokens=limit, temperature=max(.2, float(payload.get('temperature', .7)) - .15 * attempt),
                 top_p=.8, top_k=20, repeat_penalty=1.05, seed=1700 + attempt)
         except Exception:
             # Runtime/configuration errors are not content errors; don't spin on them.
             raise StoryGenerationError('Qwen CPU generation failed; inspect runner memory and runtime compatibility') from None
+        choice = {}
         try:
             choice = result['choices'][0]
             if choice.get('finish_reason') != 'stop':
                 raise ValueError('Incomplete output')
             validator.validate(json.loads(choice['message']['content']))
-        except (ValueError, TypeError, KeyError, IndexError, ValidationError):
-            print(json.dumps({'check': 'Qwen JSON validation retry', 'attempt': attempt + 1}), flush=True)
+        except (ValueError, TypeError, KeyError, IndexError, ValidationError) as error:
+            path = '/'.join(str(x) for x in error.absolute_schema_path) if isinstance(error,ValidationError) else 'response'
+            reason = error.validator if isinstance(error,ValidationError) else type(error).__name__
+            print(json.dumps({'check':'Qwen JSON validation retry','attempt':attempt+1,
+                'schema_path':path,'reason':reason,'finish_reason':choice.get('finish_reason') if isinstance(choice,dict) else None}),flush=True)
+            feedback = ('Previous output failed '+str(reason)+' at schema path '+path+
+                '. Return a fresh complete JSON object satisfying the original schema. '+
+                'Use shorter words for bounded strings. Count characters including spaces. No commentary.')
             if attempt == 2:
                 raise StoryGenerationError('Qwen returned incomplete or invalid script JSON after three attempts') from None
             continue
