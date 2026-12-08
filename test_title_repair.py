@@ -37,3 +37,9 @@ class HeadlineRepairTests(unittest.TestCase):
   def ask(*args):calls.append(1);return dict(action='TOO MANY WORDS HERE',benefit='MORE WORDS HERE AGAIN')
   with self.assertRaisesRegex(ValueError,'three measured'):repair_headline(dict(angle='Coffee',headline=['A']),ask)
   self.assertEqual(len(calls),3)
+
+class FlexibleHeadlineTests(unittest.TestCase):
+ def test_three_word_action_and_one_word_benefit_are_reflowed(self):
+  from fluency_lessons import repair_headline
+  result=repair_headline(dict(angle='Ordering coffee',headline=['BAD']),lambda *args:dict(action='ORDER A COFFEE',benefit='TODAY'))
+  self.assertEqual(' '.join(result['headline']),'ORDER A COFFEE TODAY')

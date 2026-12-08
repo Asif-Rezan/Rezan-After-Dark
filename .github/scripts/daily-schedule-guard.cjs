@@ -27,7 +27,25 @@ async function main({github, context, core}) {
     ...context.repo, workflow_id: current.workflow_id,
     created: `>=${since}`, per_page: 100
   });
-  const prior = priorRun(current, runs);
+  // Inspect terminal runs: a green guard-only skip is not a generated video.
+  // Failed/cancelled work may retry, but never duplicate a completed publish.
+  let prior;
+  const remaining = [...runs];
+  while (true) {
+    const candidate = priorRun(current, remaining);
+    if (!candidate) break;
+    if (candidate.status !== 'completed') { prior = candidate; break; }
+    const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+      ...context.repo, run_id: candidate.id, filter: 'latest', per_page: 100
+    });
+    const published = jobs.some(job => job.conclusion === 'success' &&
+      /publish/i.test(job.name) && !/readiness|before|account|paused|cache/i.test(job.name));
+    const produced = candidate.conclusion === 'success' && jobs.some(job =>
+      job.conclusion === 'success' && !/claim daily|guard|validate|check|readiness|cache/i.test(job.name));
+    if (published || produced) { prior = candidate; break; }
+    remaining.splice(remaining.indexOf(candidate), 1);
+    core.info(`Run ${candidate.id} did not complete generation/publication; backup remains eligible.`);
+  }
   core.setOutput('run', prior ? 'false' : 'true');
   const message = prior
     ? `Daily generation already claimed by run ${prior.id} (${prior.status}/${prior.conclusion || 'pending'}). No duplicate generation.`

@@ -33,3 +33,24 @@ test('scheduled guard scopes query and emits skip output',async()=> {
     core:{setOutput:(_,v)=>output=v,info:()=>{},summary:{addHeading(){return this;},addRaw(){return this;},async write(){}}}});
   assert.equal(output,'false');assert.equal(query.workflow_id,5);assert.equal(query.created,'>=2026-12-02T18:00:00.000Z');
 });
+
+test('failed and guard-only green runs do not block recovery; publication does',async()=> {
+  for (const [conclusion,jobs,expected] of [
+    ['failure',[{name:'prepare',conclusion:'failure'}],'true'],
+    ['cancelled',[{name:'prepare',conclusion:'cancelled'}],'true'],
+    ['success',[{name:'Claim daily generation slot without duplicates',conclusion:'success'},{name:'publish',conclusion:'skipped'}],'true'],
+    ['success',[{name:'prepare',conclusion:'success'}],'false'],
+    ['failure',[{name:'Publish and verify YouTube',conclusion:'success'},{name:'cleanup',conclusion:'failure'}],'false']]) {
+    let output;
+    await main({context:{eventName:'schedule',repo:{},runId:20},
+      github:{rest:{actions:{getWorkflowRun:async()=>({data:current}),listWorkflowRuns:'runs',listJobsForWorkflowRun:'jobs'}},
+        paginate:async(method)=>method==='runs'?[{id:10,created_at:'2026-12-02T18:00:00Z',status:'completed',conclusion}]:jobs},
+      core:{setOutput:(_,v)=>output=v,info(){},summary:{addHeading(){return this;},addRaw(){return this;},async write(){}}}});
+    assert.equal(output,expected,conclusion+JSON.stringify(jobs));
+  }
+});
+test('job inspection API failure fails closed',async()=> {
+  await assert.rejects(main({context:{eventName:'schedule',repo:{},runId:20},
+    github:{rest:{actions:{getWorkflowRun:async()=>({data:current}),listWorkflowRuns:'runs',listJobsForWorkflowRun:'jobs'}},
+      paginate:async(method)=>{if(method==='jobs')throw Error('jobs unavailable');return [{id:10,created_at:'2026-12-02T18:00:00Z',status:'completed',conclusion:'failure'}];}},core:{}}),/jobs unavailable/);
+});

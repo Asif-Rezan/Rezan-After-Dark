@@ -167,10 +167,14 @@ def repair_headline(package,ask):
         action=value.get('action','');benefit=value.get('benefit','')
         if not isinstance(action,str) or not isinstance(benefit,str):rejected.append('Invalid text fields');continue
         candidate=[action.upper().strip(),benefit.upper().strip()]
-        if (len(candidate[0].split())==2 and 2<=len(candidate[1].split())<=3 and
-            all(re.fullmatch(r"[A-Z0-9 '-]{1,18}",line) and draw.textlength(line,font=font(100,True))<=685 for line in candidate)):
-            return dict(package,headline=candidate)
+        # Word counts apply to the complete promise, not each model field.
+        # Reflow whole words using the same actual font/width as validation.
+        lines=split(' '.join(candidate))
+        if lines:
+            return dict(package,headline=lines)
         rejected.append(candidate)
+        print(json.dumps({'check':'headline_layout_retry','attempt':attempt+1,
+            'words':len(' '.join(candidate).split()),'line_characters':[len(x) for x in candidate]}),flush=True)
     raise ValueError('Headline-only repair exhausted three measured short-line attempts')
 
 def generate_lesson(day, previous, ask=None):

@@ -1,1 +1,1 @@
-Generate fresh full video after validated JSON headline recovery fix. 2026-12-07T09:43:51.924595+00:00
+Owner requested fresh full generation after tested backup recovery fix. 2026-12-08T04:39:52.563099+00:00
