@@ -15,6 +15,21 @@ def font(size, display=False):
     return face
 
 
+THUMBNAIL_MIN_FONT = 72
+THUMBNAIL_TEXT_WIDTH = 685
+
+
+def headline_font_size(text):
+    """One measured fitting policy shared by planning, validation and rendering."""
+    draw = ImageDraw.Draw(Image.new('RGB', (1, 1)))
+    for size in range(150, THUMBNAIL_MIN_FONT - 1, -1):
+        face = font(size, True)
+        box = draw.textbbox((0, 0), text, font=face, anchor='lt')
+        if max(draw.textlength(text, font=face), box[2] - box[0]) <= THUMBNAIL_TEXT_WIDTH:
+            return size
+    raise ValueError('Headline exceeds readable text region; rewrite complete words')
+
+
 def wrap(draw, text, face, width):
     lines, current = [], ''
     for word in text.split():
@@ -131,9 +146,7 @@ def thumbnail(lesson, output, variant_key=None):
         draw.text((76,71),f"{lesson['level']} ENGLISH",font=font(39,True),fill=INK)
         sizes=[]
         for index,line in enumerate(lesson['headline']):
-            size=150
-            while size>=100 and draw.textlength(line,font=font(size,True))>685:size-=1
-            if size<100:raise ValueError('Thumbnail benefit exceeds mobile-safe text area; rewrite full words')
+            size=headline_font_size(line)
             face=font(size,True);sizes.append(size)
             draw.text((56,215+index*160),line,font=face,fill=INK if index==0 else TEAL,anchor='lt')
         draw.rounded_rectangle((54,582,744,656),radius=15,fill='#E8F3F1')

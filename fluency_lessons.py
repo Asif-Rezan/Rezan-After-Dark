@@ -105,9 +105,8 @@ def validate_package(package):
     if not any(re.search(r'\b'+word+r'\b',title,re.I) for word in POWER_WORDS):raise ValueError('Use one relevant truthful power word')
     if not isinstance(heads,list) or len(heads)!=2 or any(not re.fullmatch(r"[A-Z0-9 '-]{1,22}",h) for h in heads) or not 4<=len(' '.join(heads).split())<=7:raise ValueError('Use one complete 4-7 word learning benefit over two short lines; never truncate words')
     from PIL import Image,ImageDraw
-    from fluency_render import font
-    draw=ImageDraw.Draw(Image.new('RGB',(1,1)))
-    if any(draw.textlength(h,font=font(100,True))>685 for h in heads):raise ValueError('Headline too wide for mobile readability; use shorter complete words')
+    from fluency_render import headline_font_size
+    for h in heads:headline_font_size(h)
     subject=set(normalized_words(angle).split())-{'a','an','the','in','at','with','and','for','english','practice','conversation','speaking','your','a2'}
     if not subject.intersection(normalized_words(title).split()):raise ValueError('Title must name the actual lesson situation')
     if not subject.intersection(normalized_words(' '.join(heads)).split()):raise ValueError('Thumbnail must name the actual lesson situation')
@@ -138,14 +137,19 @@ def repair_title(package,ask):
 
 def repair_headline(package,ask):
     from PIL import Image,ImageDraw
-    from fluency_render import font
-    draw=ImageDraw.Draw(Image.new('RGB',(1,1)))
+    from fluency_render import headline_font_size
     def split(phrase):
         words=phrase.upper().split()
         if not 4<=len(words)<=7:return None
         options=[[' '.join(words[:i]),' '.join(words[i:])] for i in range(1,len(words))]
-        options=[lines for lines in options if all(re.fullmatch(r"[A-Z0-9 '-]{1,22}",line) and draw.textlength(line,font=font(100,True))<=685 for line in lines)]
-        return min(options,key=lambda lines:abs(len(lines[0])-len(lines[1]))) if options else None
+        fitted=[]
+        for lines in options:
+            if not all(re.fullmatch(r"[A-Z0-9 '-]{1,22}",line) for line in lines):continue
+            try:sizes=[headline_font_size(line) for line in lines]
+            except ValueError:continue
+            fitted.append((lines,sizes))
+        # Prefer the largest readable type, then a balanced pair of lines.
+        return max(fitted,key=lambda item:(min(item[1]),-abs(item[1][0]-item[1][1])))[0] if fitted else None
     # Reflow valid AI words without ever truncating a word or dropping a benefit.
     current=package.get('headline',[])
     lines=split(' '.join(current)) if isinstance(current,list) and all(isinstance(x,str) for x in current) else None

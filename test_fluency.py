@@ -278,10 +278,10 @@ class BenefitPackagingTests(unittest.TestCase):
         for field,value in [('title','A2 English conversation about coffee'),('description','A useful lesson.'),('headline',['HIDDEN SECRET','WATCH THIS NOW']),('title','Order Coffee | Essential English While You Sleep A2')]:
             bad=package();bad[field]=value
             with self.assertRaises(ValueError):validate_package(bad)
-    def test_oversized_copy_is_rewritten_instead_of_shrunk_or_cut(self):
+    def test_long_copy_keeps_complete_words_with_readable_fitting(self):
         from fluency_lessons import validate_package
         bad=package();bad['headline']=['ORDER COFFEE POLITELY','WITH CONFIDENCE TODAY']
-        with self.assertRaises(ValueError):validate_package(bad)
+        validate_package(bad)
     def test_new_layout_has_mobile_sized_type_and_no_character_overlap(self):
         package_data=package();package_data.update(level='A2',packaging_version=2,thumbnail_variant=2)
         with tempfile.TemporaryDirectory() as temp:

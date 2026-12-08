@@ -27,10 +27,10 @@ class HeadlineRepairTests(unittest.TestCase):
   calls=[]
   def ask(prompt,schema):
    calls.append(prompt)
-   return dict(action='UNNECESSARILY WIDE WORDS',benefit='WITH CONFIDENCE') if len(calls)==1 else dict(action='ORDER COFFEE',benefit='WITH CONFIDENCE')
+   return dict(action='UNNECESSARILYWIDEWORDTHATCANNOTFIT AT ALL',benefit='WITH CONFIDENCE') if len(calls)==1 else dict(action='ORDER COFFEE',benefit='WITH CONFIDENCE')
   result=repair_headline(p,ask)
   self.assertEqual(result['title'],p['title']);self.assertEqual(len(calls),2)
-  self.assertIn('UNNECESSARILY WIDE WORDS',calls[1])
+  self.assertIn('UNNECESSARILYWIDEWORDTHATCANNOTFIT',calls[1])
  def test_bad_repair_is_bounded(self):
   from fluency_lessons import repair_headline
   calls=[]
@@ -43,3 +43,27 @@ class FlexibleHeadlineTests(unittest.TestCase):
   from fluency_lessons import repair_headline
   result=repair_headline(dict(angle='Ordering coffee',headline=['BAD']),lambda *args:dict(action='ORDER A COFFEE',benefit='TODAY'))
   self.assertEqual(' '.join(result['headline']),'ORDER A COFFEE TODAY')
+
+class SharedHeadlineLayoutTests(unittest.TestCase):
+ def test_generated_six_word_copy_validates_and_renders_without_clipping(self):
+  import tempfile,json
+  from pathlib import Path
+  from PIL import Image,ImageDraw
+  from fluency_lessons import repair_headline,validate_package
+  from fluency_render import thumbnail,font,headline_font_size,THUMBNAIL_MIN_FONT
+  from test_fluency import package
+  data=package();data['headline']=['ORDER COFFEE POLITELY','WITH CONFIDENCE TODAY']
+  repaired=repair_headline(data,lambda *args:self.fail('Layout must fit existing words'))
+  self.assertEqual(' '.join(repaired['headline']),'ORDER COFFEE POLITELY WITH CONFIDENCE TODAY')
+  validate_package(repaired)
+  repaired.update(level='A2',packaging_version=2)
+  with tempfile.TemporaryDirectory() as d:
+   path=Path(d)/'thumbnail.png';thumbnail(repaired,path)
+   receipt=json.loads(path.with_suffix('.design.json').read_text())
+   draw=ImageDraw.Draw(Image.new('RGB',(1,1)))
+   for line,size in zip(repaired['headline'],receipt['font_sizes']):
+    self.assertEqual(size,headline_font_size(line));self.assertGreaterEqual(size,THUMBNAIL_MIN_FONT)
+    self.assertLessEqual(draw.textbbox((0,0),line,font=font(size,True),anchor='lt')[2],685)
+ def test_unreadable_single_word_still_rejected(self):
+  from fluency_render import headline_font_size
+  with self.assertRaises(ValueError):headline_font_size('W'*50)
