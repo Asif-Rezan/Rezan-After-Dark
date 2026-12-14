@@ -80,8 +80,7 @@ jobs:
           requirements-story.txt
     - name: Install stage dependencies
       run: |-
-        sudo apt-get update
-        sudo apt-get install -y ffmpeg
+        python system_dependencies.py ffmpeg
         pip install -r requirements.txt -r requirements-story.txt
     - name: Validate components and private upload readiness
       env:
@@ -114,8 +113,7 @@ jobs:
           requirements-fluency-voice.txt
     - name: Install minimal voice CPU runtime
       run: |-
-        sudo apt-get update
-        sudo apt-get install -y ffmpeg espeak-ng
+        python system_dependencies.py ffmpeg espeak-ng
         pip install -r requirements.txt
         pip install 'torch==2.7.1' --index-url https://download.pytorch.org/whl/cpu
         pip install -r requirements-fluency-voice.txt
@@ -148,8 +146,7 @@ jobs:
         cache-dependency-path: requirements.txt
     - name: Install stage dependencies
       run: |-
-        sudo apt-get update
-        sudo apt-get install -y ffmpeg
+        python system_dependencies.py ffmpeg
         pip install -r requirements.txt
     - name: Generate unique yellow thumbnail
       run: python -u fluency_pipeline.py thumbnail
@@ -173,8 +170,7 @@ jobs:
         cache-dependency-path: requirements.txt
     - name: Install stage dependencies
       run: |-
-        sudo apt-get update
-        sudo apt-get install -y ffmpeg
+        python system_dependencies.py ffmpeg
         pip install -r requirements.txt
     - name: Join audio and align subtitles
       run: python -u fluency_pipeline.py timing
@@ -198,8 +194,7 @@ jobs:
         cache-dependency-path: requirements.txt
     - name: Install stage dependencies
       run: |-
-        sudo apt-get update
-        sudo apt-get install -y ffmpeg
+        python system_dependencies.py ffmpeg
         pip install -r requirements.txt
     - name: Animate and render • part ${{ matrix.part }}
       run: python -u fluency_pipeline.py render --part ${{ matrix.part }}
@@ -244,8 +239,7 @@ jobs:
         cache-dependency-path: requirements.txt
     - name: Install stage dependencies
       run: |-
-        sudo apt-get update
-        sudo apt-get install -y ffmpeg
+        python system_dependencies.py ffmpeg
         pip install -r requirements.txt
     - name: Assemble full video
       run: python -u fluency_pipeline.py assemble
@@ -269,8 +263,7 @@ jobs:
         cache-dependency-path: requirements.txt
     - name: Install stage dependencies
       run: |-
-        sudo apt-get update
-        sudo apt-get install -y ffmpeg
+        python system_dependencies.py ffmpeg
         pip install -r requirements.txt
     - name: Upload privately to YouTube + English CC
       run: python -u fluency_pipeline.py upload
@@ -298,8 +291,7 @@ jobs:
         cache-dependency-path: requirements.txt
     - name: Install stage dependencies
       run: |-
-        sudo apt-get update
-        sudo apt-get install -y ffmpeg
+        python system_dependencies.py ffmpeg
         pip install -r requirements.txt
     - name: Verify HD, metadata, captions and publish publicly
       id: verify-upload
@@ -325,8 +317,7 @@ jobs:
         cache-dependency-path: requirements.txt
     - name: Install stage dependencies
       run: |-
-        sudo apt-get update
-        sudo apt-get install -y ffmpeg
+        python system_dependencies.py ffmpeg
         pip install -r requirements.txt
     - name: Clean verified run media from Drive
       run: python -u fluency_pipeline.py cleanup

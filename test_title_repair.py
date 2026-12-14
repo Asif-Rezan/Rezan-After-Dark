@@ -67,3 +67,18 @@ class SharedHeadlineLayoutTests(unittest.TestCase):
  def test_unreadable_single_word_still_rejected(self):
   from fluency_render import headline_font_size
   with self.assertRaises(ValueError):headline_font_size('W'*50)
+
+class DescriptionCompletionTests(unittest.TestCase):
+ def test_missing_learning_terms_added_without_losing_ai_copy(self):
+  from fluency_lessons import complete_learning_description,validate_package
+  from test_fluency import package
+  data=package();data['description']='A practical lesson about ordering coffee politely, with useful phrases for everyday situations. Explore three original conversations and practise speaking with clear examples.'
+  result=complete_learning_description(data);validate_package(result)
+  self.assertTrue(result['description'].startswith(data['description']))
+  self.assertEqual(complete_learning_description(result),result)
+  self.assertEqual(result['title'],data['title'])
+ def test_unsupported_claim_still_rejected(self):
+  from fluency_lessons import complete_learning_description,validate_package
+  from test_fluency import package
+  data=package();data['description']='Guaranteed instant fluency overnight. '+data['description']
+  with self.assertRaises(ValueError):validate_package(complete_learning_description(data))

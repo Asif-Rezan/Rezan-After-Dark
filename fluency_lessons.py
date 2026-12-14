@@ -121,6 +121,16 @@ def validate_package(package):
     return package
 
 
+def complete_learning_description(package):
+    """Keep AI copy, adding only factual labels for features we actually render."""
+    description=package['description'].strip()
+    phrases=['English conversation practice','English speaking practice','A2','shadowing','listen and repeat']
+    missing=[phrase for phrase in phrases if phrase.casefold() not in description.casefold()]
+    if missing:
+        description += ' Practical '+', '.join(missing)+' for '+package['angle'].strip()+', with three dialogues, subtitles and speaking pauses.'
+    return dict(package,description=description)
+
+
 def repair_title(package,ask):
     # Constrain semantic fields, then add truthful search labels in code.
     schema={'type':'object','properties':{
@@ -225,6 +235,7 @@ def generate_lesson(day, previous, ask=None):
             if not all(re.search(pattern,package.get('title',''),re.I) for pattern in (r'\bA2\b',r'\bEnglish\b',r'\b(conversation|speaking|listening)\b')):
                 package=repair_title(package,ask)
             package=repair_headline(package,ask)
+            package=complete_learning_description(package)
             package=validate_package(package)
             angle=package['angle'].strip();headline=package['headline'];title=package['title'].strip()
             if normalized_words(' '.join(headline)) in seen_headlines or normalized_words(title) in seen_titles:raise ValueError('Duplicate title or thumbnail headline')
