@@ -93,3 +93,34 @@ class TopicHeadlineRepairTests(unittest.TestCase):
  def test_inflected_situation_is_not_falsely_rejected(self):
   from fluency_lessons import situation_words
   self.assertTrue(situation_words('Ordering tickets').intersection(situation_words('ORDER A TICKET')))
+
+class DialogueLineValidationTests(unittest.TestCase):
+ def test_word_limits_and_ending_remain_required(self):
+  from fluency_lessons import valid_dialogue_line
+  self.assertTrue(valid_dialogue_line('Could you please help me find the station?'))
+  for text in ['Too short.', 'Could you please help me find the station', 'word '*20+'end.', 'Emma: Could you help me find the station?']:
+   self.assertFalse(valid_dialogue_line(text))
+ def test_decoder_schema_can_request_only_the_bad_line(self):
+  from fluency_lessons import dialogue_schema
+  schema=dialogue_schema(['line_09'])
+  self.assertEqual(schema['properties']['dialogue']['required'],['line_09'])
+  self.assertNotIn('pattern',schema['properties']['dialogue']['properties']['line_09'])
+
+class PartialDialogueRepairTests(unittest.TestCase):
+ def test_one_bad_line_is_repaired_without_rewriting_valid_turns(self):
+  from fluency_lessons import generate_lesson
+  from test_fluency import package
+  calls=[];pending=''
+  def ask(prompt,schema):
+   nonlocal pending
+   if 'headline' in schema['properties']:return package()
+   keys=schema['properties']['dialogue']['required'];calls.append(keys)
+   if len(keys)==1:return {'dialogue':{keys[0]:pending}}
+   number=prompt.split('Situation ')[1].split(' ')[0]
+   lines={key:f'Would you like some coffee in situation {number}?' for key in keys}
+   if len(calls)==1:
+    pending=lines['line_09'];lines['line_09']='Yes.'
+   return {'dialogue':lines}
+  lesson=generate_lesson('2026-12-14',[],ask)
+  self.assertEqual(calls[1],['line_09']);self.assertEqual(len(calls),4)
+  self.assertTrue(any(t['text']==pending for t in lesson['turns']))

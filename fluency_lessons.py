@@ -64,14 +64,17 @@ def validate_lesson(lesson):
     return lesson
 
 
-def dialogue_schema():
-    # Fixed keys assign speakers in code; constrained English word counts are
-    # enforced by the same production grammar already used for narration.
+def dialogue_schema(keys=None):
+    # Decode structure first; validate each complete sentence in Python so a
+    # single short line does not discard fifteen already-valid dialogue turns.
+    properties={key:{'type':'string','maxLength':180} for key in (keys or [f'line_{i:02}' for i in range(1,17)])}
+    return {'type':'object','properties':{'dialogue':{'type':'object','properties':properties,
+        'required':list(properties),'additionalProperties':False}},'required':['dialogue'],'additionalProperties':False}
+
+
+def valid_dialogue_line(text):
     from workflow import narration_text_schema
-    properties = {f'line_{i:02}': narration_text_schema(6, 18) for i in range(1, 17)}
-    return {'type': 'object', 'properties': {'dialogue': {
-        'type': 'object', 'properties': properties, 'required': list(properties),
-        'additionalProperties': False}}, 'required': ['dialogue'], 'additionalProperties': False}
+    return isinstance(text,str) and len(text)<=180 and not re.match(r'^(?:Alex|Emma)\s*:',text,re.I) and re.fullmatch(narration_text_schema(6,18)['pattern'],text) is not None
 
 
 def normalized_words(text):
@@ -272,21 +275,28 @@ English, clear referents, coherent responses. No narrator, headings, stage direc
 pronunciation spellings, teaching claims, links, or invented facts about real people.
 No fluency guarantees. Return only the requested JSON dialogue.'''
         feedback = ''
+        lines={}
+        keys=[f'line_{i:02}' for i in range(1,17)]
         for attempt in range(3):
-            data = ask(prompt + feedback, dialogue_schema())
-            lines = data.get('dialogue', {})
-            keys = [f'line_{i:02}' for i in range(1, 17)]
-            valid = isinstance(lines, dict) and set(lines) == set(keys)
-            if valid:
-                valid = all(isinstance(lines[key], str) and 6 <= len(lines[key].split()) <= 18 for key in keys)
-            if valid:
-                dialogue = [dict(speaker='Emma' if i % 2 == 0 else 'Alex', text=lines[key])
-                            for i, key in enumerate(keys)]
-                fingerprint = dialogue_hash(dialogue)
+            requested=[key for key in keys if not valid_dialogue_line(lines.get(key))] or keys
+            repair=(' Repair ONLY these invalid keys: '+str(requested)+
+                '. Keep the conversation coherent with these accepted turns: '+json.dumps(lines)+
+                '. Each line MUST have 6-18 words, ordinary ASCII punctuation, no speaker prefix or quotation marks, and end with . ! or ?.') if lines else ''
+            data=ask(prompt+feedback+repair,dialogue_schema(requested))
+            result=data.get('dialogue',{})
+            if isinstance(result,dict):
+                for key in requested:
+                    if key in result:lines[key]=result[key]
+            if all(valid_dialogue_line(lines.get(key)) for key in keys):
+                dialogue=[dict(speaker='Emma' if i%2==0 else 'Alex',text=lines[key]) for i,key in enumerate(keys)]
+                fingerprint=dialogue_hash(dialogue)
                 if fingerprint not in seen_dialogues and any('?' in line['text'] for line in dialogue):
                     seen_dialogues.add(fingerprint)
                     break
-            feedback = f' Repair attempt {attempt + 1}: use all 16 line keys, 6–18 words each, and include natural questions. Write a new conversation with different lines.'
+                lines={}  # Duplicate or no questions: request a genuinely new dialogue.
+            print(json.dumps({'check':'dialogue_line_repair','situation':index+1,'attempt':attempt+1,
+                'invalid_keys':[key for key in keys if not valid_dialogue_line(lines.get(key))]}),flush=True)
+            feedback=f' Repair attempt {attempt+1}: use 6-18 words per line and include natural questions.'
         else:
             raise ValueError('Generated dialogue failed validation after three attempts')
         summaries.append(dialogue[0]['text'])
