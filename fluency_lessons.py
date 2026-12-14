@@ -97,6 +97,17 @@ def lesson_dialogue_hashes(lesson):
 
 POWER_WORDS=('Practical','Essential','Confident','Simple','Useful','Powerful')
 
+def situation_words(text):
+    words=set(normalized_words(text).split())-{'a','an','the','in','at','with','and','for','english','practice','conversation','speaking','your','a2'}
+    # Match everyday inflections such as ordering/order and tickets/ticket.
+    result=set(words)
+    for word in words:
+        for suffix in ('ing','ed','s'):
+            if word.endswith(suffix) and len(word)>len(suffix)+2:
+                stem=word[:-len(suffix)];result.update((stem,stem+'e'))
+    return result
+
+
 def validate_package(package):
     angle=package['angle'].strip();title=package['title'].strip();description=package['description'].strip()
     heads=package['headline'];tags=package['tags']
@@ -107,9 +118,9 @@ def validate_package(package):
     from PIL import Image,ImageDraw
     from fluency_render import headline_font_size
     for h in heads:headline_font_size(h)
-    subject=set(normalized_words(angle).split())-{'a','an','the','in','at','with','and','for','english','practice','conversation','speaking','your','a2'}
-    if not subject.intersection(normalized_words(title).split()):raise ValueError('Title must name the actual lesson situation')
-    if not subject.intersection(normalized_words(' '.join(heads)).split()):raise ValueError('Thumbnail must name the actual lesson situation')
+    subject=situation_words(angle)
+    if not subject.intersection(situation_words(title)):raise ValueError('Title must name the actual lesson situation')
+    if not subject.intersection(situation_words(' '.join(heads))):raise ValueError('Thumbnail must name the actual lesson situation')
     if not 160<=len(description)<=1200 or '\n' in description:raise ValueError('Use one natural search-focused description paragraph')
     if not re.search(r'\b(practical|essential|confident|confidence|simple|useful|clear|powerful)\b',description,re.I):raise ValueError('Description needs a natural benefit or power word')
     for phrase in ['English conversation practice','English speaking practice','A2','shadowing','listen and repeat']:
@@ -163,7 +174,7 @@ def repair_headline(package,ask):
     # Reflow valid AI words without ever truncating a word or dropping a benefit.
     current=package.get('headline',[])
     lines=split(' '.join(current)) if isinstance(current,list) and all(isinstance(x,str) for x in current) else None
-    if lines:return dict(package,headline=lines)
+    if lines and situation_words(package['angle']).intersection(situation_words(' '.join(lines))):return dict(package,headline=lines)
     # Ask for the two actual lines, not a long slogan that may have no legal split.
     schema={'type':'object','properties':{
         'action':{'type':'string','maxLength':18},
@@ -172,7 +183,7 @@ def repair_headline(package,ask):
     rejected=[]
     for attempt in range(3):
         value=ask('Repair ONLY the thumbnail learning benefit for this actual English lesson: '+package['angle']+
-            '. Return action: two short words naming the practical situation; benefit: two or three short words completing the promise. '
+            '. Include a word from the actual situation, not a generic learning slogan. Return action: two short words naming the practical situation; benefit: two or three short words completing the promise. '
             'Each line at most 18 characters. Together 4-5 words, natural complete wording. '
             'Examples describe structure only, never copy: ORDER COFFEE / WITH CONFIDENCE. '
             'No punctuation, labels, hype or generic speak English. Keep words short. '
@@ -184,7 +195,7 @@ def repair_headline(package,ask):
         # Word counts apply to the complete promise, not each model field.
         # Reflow whole words using the same actual font/width as validation.
         lines=split(' '.join(candidate))
-        if lines:
+        if lines and situation_words(package['angle']).intersection(situation_words(' '.join(lines))):
             return dict(package,headline=lines)
         rejected.append(candidate)
         print(json.dumps({'check':'headline_layout_retry','attempt':attempt+1,

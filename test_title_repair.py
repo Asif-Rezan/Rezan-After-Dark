@@ -82,3 +82,14 @@ class DescriptionCompletionTests(unittest.TestCase):
   from test_fluency import package
   data=package();data['description']='Guaranteed instant fluency overnight. '+data['description']
   with self.assertRaises(ValueError):validate_package(complete_learning_description(data))
+
+class TopicHeadlineRepairTests(unittest.TestCase):
+ def test_readable_but_unrelated_headline_is_repaired(self):
+  from fluency_lessons import repair_headline
+  from unittest.mock import Mock
+  ask=Mock(return_value=dict(action='ORDER COFFEE',benefit='WITH CONFIDENCE'))
+  result=repair_headline(dict(angle='Ordering coffee',headline=['SPEAK WITH','MORE CONFIDENCE']),ask)
+  ask.assert_called_once();self.assertIn('COFFEE',' '.join(result['headline']))
+ def test_inflected_situation_is_not_falsely_rejected(self):
+  from fluency_lessons import situation_words
+  self.assertTrue(situation_words('Ordering tickets').intersection(situation_words('ORDER A TICKET')))
