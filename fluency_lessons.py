@@ -280,7 +280,7 @@ No fluency guarantees. Return only the requested JSON dialogue.'''
         lines={}
         expand_keys=[]
         keys=[f'line_{i:02}' for i in range(1,17)]
-        for attempt in range(3):
+        for attempt in range(6):
             requested=[key for key in keys if not valid_dialogue_line(lines.get(key))] or expand_keys or keys
             repair=(' Repair ONLY these invalid keys: '+str(requested)+
                 '. Keep the conversation coherent with these accepted turns: '+json.dumps({k:v for k,v in lines.items() if k not in requested and valid_dialogue_line(v)})+
@@ -289,7 +289,12 @@ No fluency guarantees. Return only the requested JSON dialogue.'''
             result=data.get('dialogue',{})
             if isinstance(result,dict):
                 for key in requested:
-                    if key in result:lines[key]=result[key]
+                    # A failed expansion must never destroy an accepted turn.
+                    # Keep the best valid candidate while repairing other keys.
+                    value=result.get(key)
+                    if valid_dialogue_line(value):
+                        if key not in expand_keys or len(value.split())>len(lines.get(key,'').split()):
+                            lines[key]=value
             if all(valid_dialogue_line(lines.get(key)) for key in keys):
                 dialogue=[dict(speaker='Emma' if i%2==0 else 'Alex',text=lines[key]) for i,key in enumerate(keys)]
                 fingerprint=dialogue_hash(dialogue)
@@ -304,7 +309,7 @@ No fluency guarantees. Return only the requested JSON dialogue.'''
                 'total_words':sum(len(value.split()) for value in lines.values() if isinstance(value,str))}),flush=True)
             feedback=f' Repair attempt {attempt+1}: keep natural 1-18 word turns, at least 96 total words, and include questions.'
         else:
-            raise ValueError('Generated dialogue failed validation after three attempts')
+            raise ValueError('Generated dialogue failed validation after six bounded attempts')
         summaries.append(dialogue[0]['text'])
         turns += [dict(**line, section='LISTEN', pause=.4) for line in dialogue]
         turns.append(dict(speaker='Emma', text="Now listen and repeat each sentence. Use the pause to speak out loud.",

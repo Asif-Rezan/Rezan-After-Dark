@@ -126,6 +126,25 @@ class PartialDialogueRepairTests(unittest.TestCase):
   self.assertTrue(any(t['text']==pending for t in lesson['turns']))
 
 class NaturalDialogueTests(unittest.TestCase):
+ def test_expansion_failure_preserves_valid_turns_and_can_recover_later(self):
+  from fluency_lessons import generate_lesson
+  from test_fluency import package
+  attempts={}
+  def ask(prompt,schema):
+   if 'headline' in schema['properties']:return package()
+   number=prompt.split('Situation ')[1].split(' ')[0]
+   attempts[number]=attempts.get(number,0)+1
+   keys=schema['properties']['dialogue']['required']
+   if attempts[number]==1:
+    return {'dialogue':{key:('Yes I would like coffee.' if key=='line_16' else f'Can I order coffee number {number}?') for key in keys}}
+   # The observed run overwrote good turns with invalid expansion output.
+   self.assertIn('Can I order coffee',prompt)
+   if attempts[number]<4:return {'dialogue':{key:'Emma: invalid replacement' for key in keys}}
+   return {'dialogue':{key:f'Could I please order coffee number {number} today?' for key in keys}}
+  lesson=generate_lesson('2026-12-15',[],ask)
+  self.assertEqual(list(attempts.values()),[4,4,4])
+  self.assertFalse(any('invalid replacement' in turn['text'] for turn in lesson['turns']))
+
  def test_brief_replies_keep_natural_pacing(self):
   from fluency_lessons import valid_dialogue_line
   for text in ['Yes.', 'No, thanks.', 'Yes, please.', 'That sounds good.']:
