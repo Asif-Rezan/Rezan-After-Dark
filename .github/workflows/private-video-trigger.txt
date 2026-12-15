@@ -1,1 +1,1 @@
-Generate fresh lesson after per-line dialogue repair regression checks. 2026-12-14T10:40:53.340041+00:00
+Fresh production after natural brief reply validation fix, with aggregate dialogue quality checks. 2026-12-15T06:15:25.521080+00:00

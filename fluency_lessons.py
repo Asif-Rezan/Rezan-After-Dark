@@ -73,8 +73,10 @@ def dialogue_schema(keys=None):
 
 
 def valid_dialogue_line(text):
-    from workflow import narration_text_schema
-    return isinstance(text,str) and len(text)<=180 and not re.match(r'^(?:Alex|Emma)\s*:',text,re.I) and re.fullmatch(narration_text_schema(6,18)['pattern'],text) is not None
+    if not isinstance(text,str) or not 1<=len(text.split())<=18 or len(text)>180:return False
+    if re.match(r'^(?:Alex|Emma)\s*:',text,re.I):return False
+    # Brief replies are natural conversation; do not pad them to six words.
+    return re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9,.;:!?'\-]*(?: [A-Za-z0-9][A-Za-z0-9,.;:!?'\-]*)*[.!?]",text) is not None
 
 
 def normalized_words(text):
@@ -267,7 +269,7 @@ def generate_lesson(day, previous, ask=None):
 Two adult speakers only: Alex (male), Emma (female). Situation {index + 1} of 3.
 Earlier dialogue openings to avoid repeating: {json.dumps(summaries)}.
 Create a different concrete everyday situation within this topic. Alternate Alex and Emma.
-Return exactly 16 short natural turns, preferably 8–14 words each (allowed 6–18).
+Return exactly 16 short natural turns, preferably 8–14 words each. Brief replies of 1–5 words are welcome where natural; maximum 18 words per turn. Use at least 96 total words across all 16 turns.
 Use dialogue keys line_01 through line_16. Odd lines are Emma, even lines Alex.
 Each value is ONLY spoken English text, plain ASCII punctuation, ending with . ! or ?.
 Do not put speaker names or quote marks into the values. Correct grammar, natural polite
@@ -276,12 +278,13 @@ pronunciation spellings, teaching claims, links, or invented facts about real pe
 No fluency guarantees. Return only the requested JSON dialogue.'''
         feedback = ''
         lines={}
+        expand_keys=[]
         keys=[f'line_{i:02}' for i in range(1,17)]
         for attempt in range(3):
-            requested=[key for key in keys if not valid_dialogue_line(lines.get(key))] or keys
+            requested=[key for key in keys if not valid_dialogue_line(lines.get(key))] or expand_keys or keys
             repair=(' Repair ONLY these invalid keys: '+str(requested)+
-                '. Keep the conversation coherent with these accepted turns: '+json.dumps(lines)+
-                '. Each line MUST have 6-18 words, ordinary ASCII punctuation, no speaker prefix or quotation marks, and end with . ! or ?.') if lines else ''
+                '. Keep the conversation coherent with these accepted turns: '+json.dumps({k:v for k,v in lines.items() if k not in requested and valid_dialogue_line(v)})+
+                '. Each turn may have 1-18 words, including brief natural replies. Whole dialogue must have at least 96 words. If expanding short turns, add useful specific information. Use ASCII punctuation, no speaker prefix or quotation marks, and end with . ! or ?.') if lines else ''
             data=ask(prompt+feedback+repair,dialogue_schema(requested))
             result=data.get('dialogue',{})
             if isinstance(result,dict):
@@ -290,13 +293,16 @@ No fluency guarantees. Return only the requested JSON dialogue.'''
             if all(valid_dialogue_line(lines.get(key)) for key in keys):
                 dialogue=[dict(speaker='Emma' if i%2==0 else 'Alex',text=lines[key]) for i,key in enumerate(keys)]
                 fingerprint=dialogue_hash(dialogue)
-                if fingerprint not in seen_dialogues and any('?' in line['text'] for line in dialogue):
+                if fingerprint not in seen_dialogues and any('?' in line['text'] for line in dialogue) and sum(len(line['text'].split()) for line in dialogue)>=96:
                     seen_dialogues.add(fingerprint)
                     break
-                lines={}  # Duplicate or no questions: request a genuinely new dialogue.
+                if fingerprint in seen_dialogues or not any('?' in line['text'] for line in dialogue):
+                    lines={};expand_keys=[]
+                else:expand_keys=sorted(keys,key=lambda key:len(lines[key].split()))[:6]
             print(json.dumps({'check':'dialogue_line_repair','situation':index+1,'attempt':attempt+1,
-                'invalid_keys':[key for key in keys if not valid_dialogue_line(lines.get(key))]}),flush=True)
-            feedback=f' Repair attempt {attempt+1}: use 6-18 words per line and include natural questions.'
+                'invalid_keys':[key for key in keys if not valid_dialogue_line(lines.get(key))],
+                'total_words':sum(len(value.split()) for value in lines.values() if isinstance(value,str))}),flush=True)
+            feedback=f' Repair attempt {attempt+1}: keep natural 1-18 word turns, at least 96 total words, and include questions.'
         else:
             raise ValueError('Generated dialogue failed validation after three attempts')
         summaries.append(dialogue[0]['text'])

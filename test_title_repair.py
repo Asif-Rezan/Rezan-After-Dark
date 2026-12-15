@@ -98,7 +98,7 @@ class DialogueLineValidationTests(unittest.TestCase):
  def test_word_limits_and_ending_remain_required(self):
   from fluency_lessons import valid_dialogue_line
   self.assertTrue(valid_dialogue_line('Could you please help me find the station?'))
-  for text in ['Too short.', 'Could you please help me find the station', 'word '*20+'end.', 'Emma: Could you help me find the station?']:
+  for text in ['', 'Could you please help me find the station', 'word '*20+'end.', 'Emma: Could you help me find the station?']:
    self.assertFalse(valid_dialogue_line(text))
  def test_decoder_schema_can_request_only_the_bad_line(self):
   from fluency_lessons import dialogue_schema
@@ -119,8 +119,33 @@ class PartialDialogueRepairTests(unittest.TestCase):
    number=prompt.split('Situation ')[1].split(' ')[0]
    lines={key:f'Would you like some coffee in situation {number}?' for key in keys}
    if len(calls)==1:
-    pending=lines['line_09'];lines['line_09']='Yes.'
+    pending=lines['line_09'];lines['line_09']='Yes without punctuation'
    return {'dialogue':lines}
   lesson=generate_lesson('2026-12-14',[],ask)
   self.assertEqual(calls[1],['line_09']);self.assertEqual(len(calls),4)
   self.assertTrue(any(t['text']==pending for t in lesson['turns']))
+
+class NaturalDialogueTests(unittest.TestCase):
+ def test_brief_replies_keep_natural_pacing(self):
+  from fluency_lessons import valid_dialogue_line
+  for text in ['Yes.', 'No, thanks.', 'Yes, please.', 'That sounds good.']:
+   self.assertTrue(valid_dialogue_line(text),text)
+ def test_mixed_long_turns_and_brief_replies_need_no_repair(self):
+  from fluency_lessons import generate_lesson
+  from test_fluency import package
+  calls=[]
+  def ask(prompt,schema):
+   if 'headline' in schema['properties']:return package()
+   keys=schema['properties']['dialogue']['required'];calls.append(keys)
+   number=prompt.split('Situation ')[1].split(' ')[0]
+   return {'dialogue':{key:('Yes, please.' if i in (5,11,15) else f'Could you please explain the coffee choices in situation {number} to me?') for i,key in enumerate(keys)}}
+  lesson=generate_lesson('2026-12-15',[],ask)
+  self.assertEqual(len(calls),3)
+  self.assertTrue(any(turn['text']=='Yes, please.' for turn in lesson['turns']))
+ def test_all_one_word_replies_cannot_pass_as_a_full_lesson(self):
+  from fluency_lessons import generate_lesson
+  from test_fluency import package
+  def ask(prompt,schema):
+   if 'headline' in schema['properties']:return package()
+   return {'dialogue':{key:'Why?' for key in schema['properties']['dialogue']['required']}}
+  with self.assertRaisesRegex(ValueError,'dialogue failed'):generate_lesson('2026-12-15',[],ask)
