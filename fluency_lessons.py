@@ -224,7 +224,9 @@ def generate_lesson(day, previous, ask=None):
         'title':{'type':'string','minLength':25,'maxLength':95},
         'description':{'type':'string','minLength':160,'maxLength':1200},
         'tags':{'type':'array','minItems':8,'maxItems':12,'items':{'type':'string','minLength':1,'maxLength':40}},
-        'headline':{'type':'array','minItems':2,'maxItems':2,'items':{'type':'string','pattern':"^[A-Z0-9 '-]{1,22}$"}}},
+        # Decode complete words first; repair_headline measures/reflows them
+        # before strict package validation. Decoder rejection bypassed repairs.
+        'headline':{'type':'array','minItems':2,'maxItems':2,'items':{'type':'string','maxLength':120}}},
         'required':['angle','title','description','tags','headline'],'additionalProperties':False}
     # Keep same-topic history even after it leaves the short topic rotation window.
     packaging_history = [dict(title=item.get('title',''), headline=item.get('headline',[]))
