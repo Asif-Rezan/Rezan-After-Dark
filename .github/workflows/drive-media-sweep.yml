@@ -1,0 +1,47 @@
+name: Remove old automation media from Drive
+'on':
+  push:
+    branches: [main]
+    paths: ['.github/drive-media-cleanup-request.txt']
+  workflow_dispatch:
+  schedule:
+    - cron: '27 6 * * *'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: old-drive-media-cleanup
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      DRIVE_TOKEN_JSON: ${{ secrets.DRIVE_TOKEN_JSON }}
+      DRIVE_FOLDER_ID: ${{ secrets.DRIVE_FOLDER_ID }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'requests>=2.32,<3' 'google-api-python-client>=2.170,<3' 'google-auth>=2.40,<3'
+      - name: Identify completed-run media and retain active work
+        run: python -u drive_media_sweep.py plan
+      - name: Preserve exact deletion manifest before cleanup
+        uses: actions/upload-artifact@v4
+        with:
+          name: drive-cleanup-manifest
+          path: cleanup-plan.json
+          retention-days: 30
+      - name: Remove owner-requested previous media by validated identity
+        run: python -u drive_media_sweep.py apply
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drive-cleanup-report
+          path: cleanup-report.json
+          if-no-files-found: ignore
+          retention-days: 30
