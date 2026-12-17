@@ -20,6 +20,8 @@ jobs:
       DRIVE_TOKEN_JSON: ${{ secrets.DRIVE_TOKEN_JSON }}
       DRIVE_FOLDER_ID: ${{ secrets.DRIVE_FOLDER_ID }}
       GITHUB_TOKEN: ${{ github.token }}
+      # Explicit owner cleanup requests include recently finished runs too.
+      CLEANUP_RECENT_COMPLETED: ${{ github.event_name == 'push' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
         with:

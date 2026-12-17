@@ -13,6 +13,9 @@ class SweepSafetyTests(unittest.TestCase):
    with self.subTest(change=change):self.assertIsNone(eligible(dict(self.item,**change),'folder',self.now))
  def test_recent_work_is_retained(self):
   self.item['modifiedTime']='2026-12-17T07:59:00Z';self.assertIsNone(eligible(self.item,'folder',self.now))
+ def test_explicit_owner_sweep_can_include_recent_completed_run_media(self):
+  self.item['modifiedTime']='2026-12-17T07:59:00Z'
+  self.assertEqual(eligible(self.item,'folder',self.now,include_recent=True)['run_id'],'12345678901')
  def test_running_or_unknown_github_run_is_not_deleted(self):
   for status,code in [('in_progress',200),('queued',200),('waiting',200),('pending',200),(None,404)]:
    s=Sweep.__new__(Sweep);s.statuses={};s.repo='owner/repo';s.session=Mock();response=s.session.get.return_value;response.status_code=code;response.json.return_value={'status':status}
