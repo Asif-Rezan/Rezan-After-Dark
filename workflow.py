@@ -645,7 +645,7 @@ def upload_private(video, thumbnail, story, state, store, key, music_credit='', 
     if story.get('format')=='english-fluency':
         from fluency_upload import lesson_description
         description=lesson_description(story, Path(video).parent/'captions.srt')
-    state['upload_description'] = description + '\n\n' + music_credit
+    state['upload_description'] = (description.rstrip() + ('\n\n' + music_credit.rstrip() if music_credit.strip() else ''))
     if len(state['upload_description'])>5000:
         raise ValueError('YouTube description exceeds its character limit')
     if story.get('format') in ('english-fluency','motivational-v1'):

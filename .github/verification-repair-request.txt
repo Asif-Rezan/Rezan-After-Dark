@@ -1,1 +1,1 @@
-Recheck older daily runs with their saved caption IDs, and report why any media is retained. Current run: daily-42964747148.
+Resume verification and public publishing of existing daily-50589717408 after description readback normalization: 2026-12-20T10:29:28.878798+00:00

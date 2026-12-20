@@ -11,6 +11,14 @@ def disposable(name):
         re.fullmatch(r'(?:shot-\d+\.(?:png|mp4|qa\.json)|speech-[a-f0-9]{64}\.wav|render-0(?:0[0-9]|1[0-7])\.mp4)', name))
 
 
+def canonical_description(value):
+    """YouTube can remove terminal whitespace and normalize CRLF on readback.
+
+    Preserve every interior character, chapter, link and paragraph boundary.
+    """
+    return value.replace('\r\n','\n').rstrip() if isinstance(value,str) else None
+
+
 def validate_remote(video, state, channel):
     if video.get('id') != state.get('video_id'):
         raise RuntimeError('Video identity mismatch')
@@ -19,7 +27,7 @@ def validate_remote(video, state, channel):
     metadata = {
         'channel': snippet.get('channelId') == channel,
         'title': snippet.get('title') == story['title'],
-        'description': snippet.get('description') == state.get('upload_description', story['description']),
+        'description': canonical_description(snippet.get('description')) == canonical_description(state.get('upload_description', story['description'])),
     }
     mismatches = [field for field, matches in metadata.items() if not matches]
     if mismatches:

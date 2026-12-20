@@ -290,3 +290,24 @@ class PublicationReadbackRecoveryTests(PublicPublicationTests):
         self.assertEqual(sleep.call_count,2)
         client.videos().update.assert_called_once()
         client.videos().insert.assert_not_called()
+
+class DescriptionReadbackTests(unittest.TestCase):
+    def fixture(self,remote):
+        state={'phase':'complete','video_id':'v','upload_description':'Useful description\r\n\r\nChapters\r\n00:00 Start\r\n00:45 Keep going\r\n\r\n',
+               'story':{'title':'Title','description':'Fallback','tags':['motivation']}}
+        video={'id':'v','snippet':{'channelId':'c','title':'Title','description':remote,'tags':['motivation']},
+               'status':{'privacyStatus':'private','uploadStatus':'processed'},
+               'processingDetails':{'processingStatus':'succeeded'},'contentDetails':{'definition':'hd'}}
+        return video,state
+
+    def test_youtube_terminal_newline_and_crlf_normalization_is_accepted(self):
+        video,state=self.fixture('Useful description\n\nChapters\n00:00 Start\n00:45 Keep going')
+        self.assertTrue(validate_remote(video,state,'c'))
+
+    def test_real_content_chapter_and_paragraph_changes_remain_errors(self):
+        correct='Useful description\n\nChapters\n00:00 Start\n00:45 Keep going'
+        for changed in (correct.replace('Keep going','Give up'),correct.replace('00:45','01:45'),
+                        correct.replace('\n\nChapters','\nChapters'),' '+correct,correct+'\nAn extra claim',None):
+            with self.subTest(changed=changed):
+                video,state=self.fixture(changed)
+                with self.assertRaisesRegex(RuntimeError,'description'):validate_remote(video,state,'c')
