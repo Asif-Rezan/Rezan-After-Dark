@@ -61,3 +61,49 @@ class MotivationTests(unittest.TestCase):
             m.fit_voice(root/'raw.wav',root/'fit.wav',5)
             self.assertAlmostEqual(m.duration(root/'fit.wav'),5,places=2)
             with self.assertRaisesRegex(ValueError,'natural'):m.fit_voice(root/'raw.wav',root/'bad.wav',45)
+
+class GenerationRecoveryTests(unittest.TestCase):
+    @staticmethod
+    def sentence(marker='word'):
+        return ' '.join([marker]*15)
+
+    def test_repairs_only_bad_sentence_with_actual_count_and_draft(self):
+        initial={f'sentence_{i:02}':self.sentence(str(i)) for i in range(1,8)}
+        initial['sentence_03']='A short draft.'
+        with patch.object(m,'ask',side_effect=[initial,{'sentence_03':self.sentence('repaired')}]) as ask:
+            text=m.narration_chapter('Build discipline','Start small',0,[])
+        self.assertEqual(len(text.split()),105)
+        self.assertEqual(set(ask.call_args_list[1].args[1]),{'sentence_03'})
+        self.assertIn('actual_words',ask.call_args_list[1].args[0])
+        self.assertIn('A short draft.',ask.call_args_list[1].args[0])
+        self.assertIn(self.sentence('1'),text)
+
+    def test_persistent_bad_narration_stops_at_five_attempts(self):
+        def short(prompt,props):return {k:'Too short.' for k in props}
+        with patch.object(m,'ask',side_effect=short) as ask:
+            with self.assertRaisesRegex(ValueError,'five attempts'):m.narration_chapter('Topic','Chapter',0,[])
+        self.assertEqual(ask.call_count,5)
+
+    def test_visual_repair_reports_duplicate_prompts(self):
+        good=[f'A real adult working carefully outdoors in scene number {i}' for i in range(9)]
+        with patch.object(m,'ask',side_effect=[{'images':['short']*9},{'images':good}]) as ask:
+            self.assertEqual(m.chapter_images('Topic','Chapter','Narration'),good)
+        self.assertIn('Previous prompts failed',ask.call_args_list[1].args[0])
+
+    def test_saved_narration_is_not_recreated_after_image_failure(self):
+        p=plan();p['chapter_titles']=[c['title'] for c in p['chapters']]
+        del p['chapters'][-1]['images']
+        with patch.object(m,'narration_chapter') as voice,patch.object(m,'chapter_images',return_value=plan()['chapters'][-1]['images']) as images:
+            result=m.create_plan([],draft=p)
+        voice.assert_not_called();images.assert_called_once()
+        self.assertEqual(len(result['chapters']),12)
+
+    def test_completed_chapters_checkpointed_before_later_failure(self):
+        p=plan();p['chapter_titles']=[c['title'] for c in p['chapters']];p['chapters']=p['chapters'][:10]
+        snapshots=[]
+        def save(value):snapshots.append(copy.deepcopy(value))
+        with patch.object(m,'narration_chapter',return_value=self.sentence()*7),patch.object(m,'chapter_images',side_effect=RuntimeError('temporary visual failure')):
+            with self.assertRaisesRegex(RuntimeError,'temporary'):m.create_plan([],draft=p,save=save)
+        self.assertEqual(len(snapshots[-1]['chapters']),11)
+        self.assertIn('narration',snapshots[-1]['chapters'][-1])
+        self.assertNotIn('images',snapshots[-1]['chapters'][-1])

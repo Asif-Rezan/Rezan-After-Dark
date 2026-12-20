@@ -49,46 +49,92 @@ def validate_plan(plan):
     return plan
 
 
-def create_plan(history):
+def narration_chapter(topic, title, index, prior):
+    """Repair only invalid sentences; seven 14–16-word sentences total 98–112 words."""
+    accepted = {}
+    feedback = ''
+    keys = [f'sentence_{i:02}' for i in range(1, 8)]
+    for attempt in range(5):
+        missing = [k for k in keys if k not in accepted]
+        response = ask('Write a coherent motivational chapter, '+str(index+1)+' of 12. Topic: '+topic+
+            '. Chapter: '+title+'. Each requested sentence MUST have 14–16 whitespace-separated words. '
+            'Seven sentences together form one 98–112-word spoken paragraph. Natural English, specific '
+            'and grounded, no headings, quotations, invented studies, stage directions or guarantees. '
+            'The opening chapter hooks immediately; the final chapter ends with one small action. '
+            'Prior chapters: '+json.dumps(prior)+'. Keep these accepted sentences in order, do not return them: '+
+            json.dumps(accepted)+'. Return only requested sentence keys: '+json.dumps(missing)+feedback,
+            {k:dict(type='string') for k in missing})
+        rejected = {}
+        for key in missing:
+            candidate = response.get(key, '').strip()
+            count = len(candidate.split())
+            if 14 <= count <= 16:
+                accepted[key] = candidate
+            else:
+                rejected[key] = dict(actual_words=count, draft=candidate,
+                    correction='Expand to 15 words' if count<14 else 'Shorten to 15 words')
+        print(json.dumps(dict(stage='narration_repair',chapter=index+1,attempt=attempt+1,
+            accepted_sentences=len(accepted),rejected_counts={k:v['actual_words'] for k,v in rejected.items()})),flush=True)
+        if len(accepted)==7:
+            return ' '.join(accepted[k] for k in keys)
+        feedback = '. Previous invalid sentences and measured counts: '+json.dumps(rejected)+'. Preserve meaning; return corrected sentences only.'
+    raise ValueError(f'Chapter {index+1} narration repair exhausted after five attempts; no video published')
+
+
+def chapter_images(topic, title, narration):
+    feedback = ''
+    for attempt in range(3):
+        images = ask('Plan nine DIFFERENT cinematic photographic shots in order, one per five seconds, '
+            'for the actual narration below. Each prompt needs at least eight descriptive words. '
+            'Ultra realistic photographs, believable anatomy, real locations, natural light, varied '
+            'wide/medium/detail framing; no text, logos, fantasy or horror. Topic: '+topic+
+            '. Chapter: '+title+'. Narration: '+narration+feedback,
+            dict(images=dict(type='array',items=dict(type='string'),minItems=9,maxItems=9)))['images']
+        if len(images)==9 and len(set(images))==9 and all(len(p.split())>=8 for p in images):
+            return images
+        feedback = '. Previous prompts failed count, uniqueness or detail checks: '+json.dumps(images)+'. Rewrite all nine with at least eight words each.'
+    raise ValueError('Visual plan failed bounded repair; saved narration is preserved')
+
+
+def create_plan(history, draft=None, save=None):
     text = dict(type='string')
     recent = [h.get('title','') for h in history[-50:]]
-    for attempt in range(3):
-        plan = ask('Create an original English MOTIVATIONAL video, not a language lesson or horror. '
-            'A grounded inspiring topic about discipline, resilience, confidence or starting again. '
-            'No medical/financial guarantees, invented research, celebrity quotes or shaming. '
-            'Specific curiosity-led SEO title, useful description, relevant tags, 2–5-word uppercase thumbnail_text '
-            'and a cinematic photographic thumbnail_prompt with ONE large expressive fully clothed adult '
-            'and a meaningful topic-specific prop; clear empty space on left for headline, no generated text. '
-            'Give twelve progressive chapter_titles, first hook, middle actionable steps, last concrete takeaway. '
-            'Avoid these recent titles: '+json.dumps(recent)+f'. Candidate attempt {attempt+1}.',
-            dict(title=text, description=text, tags=dict(type='array',items=text,minItems=5,maxItems=15),
-                 thumbnail_text=text, thumbnail_prompt=text,
-                 chapter_titles=dict(type='array',items=text,minItems=12,maxItems=12)))
-        if plan['title'].casefold() in {t.casefold() for t in recent}:
-            continue
-        plan['chapters'] = []
-        for index, title in enumerate(plan.pop('chapter_titles')):
-            for repair in range(3):
-                chapter = ask('Write chapter '+str(index+1)+' of 12 for '+plan['title']+'. Chapter: '+title+
-                    '. Return 95–115 words of natural spoken English narration, no headings, stage directions, '
-                    'quotes or repeated introductions. First chapter opens immediately with a specific relatable '
-                    'hook and explains the practical benefit, no channel intro. Last closes with one small action. '
-                    'Prior chapters: '+json.dumps([c['narration'] for c in plan['chapters']])+
-                    '. Also nine DIFFERENT detailed image prompts in narrative order, one per 5 seconds. '
-                    'Ultra realistic cinematic photographs, believable anatomy, practical real locations, '
-                    'natural light, varied wide/medium/detail compositions. Show the actual narrated action, '
-                    'no letters or logos. No fantasy, horror or generic repeated sunrise. '
-                    f'Write 95–115 words; revision {repair+1}.',
-                    dict(narration=text,images=dict(type='array',items=text,minItems=9,maxItems=9)))
-                if 95 <= len(chapter['narration'].split()) <= 115 and all(len(p.split())>=8 for p in chapter['images']):
-                    chapter['title']=title
-                    plan['chapters'].append(chapter)
-                    break
-            else:
-                raise ValueError('Chapter word-count repair exhausted; no video published')
-        plan['format']=FORMAT
-        return validate_plan(plan)
-    raise ValueError('Repeated video topic; bounded regeneration exhausted')
+    persist = save or (lambda value: None)
+    plan = draft
+    if plan is None:
+        for attempt in range(3):
+            candidate = ask('Create an original English MOTIVATIONAL video, not a language lesson or horror. '
+                'A grounded inspiring topic about discipline, resilience, confidence or starting again. '
+                'No medical/financial guarantees, invented research, celebrity quotes or shaming. '
+                'Specific curiosity-led SEO title (15–100 characters), useful description, relevant tags, '
+                '2–5-word uppercase thumbnail_text and a cinematic photographic thumbnail_prompt with ONE '
+                'large expressive fully clothed adult and a meaningful topic-specific prop; clear empty '
+                'space on left for headline, no generated text. Give twelve progressive chapter_titles, '
+                'first hook, middle actionable steps, last concrete takeaway. Avoid these recent titles: '+
+                json.dumps(recent)+f'. Candidate attempt {attempt+1}.',
+                dict(title=text, description=text, tags=dict(type='array',items=text,minItems=5,maxItems=15),
+                     thumbnail_text=text, thumbnail_prompt=text,
+                     chapter_titles=dict(type='array',items=text,minItems=12,maxItems=12)))
+            if candidate['title'].casefold() in {t.casefold() for t in recent}:
+                continue
+            if (not 15<=len(candidate['title'])<=100 or not 2<=len(candidate['thumbnail_text'].split())<=5
+                    or sum(len(t)+1 for t in candidate['tags'])>450 or len(candidate['description'])>3500):
+                continue
+            plan=dict(candidate,format=FORMAT,chapters=[])
+            persist(plan)
+            break
+        else:
+            raise ValueError('Repeated or invalid video metadata; bounded regeneration exhausted')
+    for index,title in enumerate(plan['chapter_titles']):
+        if index < len(plan['chapters']):
+            chapter=plan['chapters'][index]
+        else:
+            chapter=dict(title=title,narration=narration_chapter(plan['title'],title,index,
+                [c['narration'] for c in plan['chapters']]))
+            plan['chapters'].append(chapter);persist(plan)
+        if 'images' not in chapter:
+            chapter['images']=chapter_images(plan['title'],title,chapter['narration']);persist(plan)
+    return validate_plan(plan)
 
 
 def command(args):
@@ -161,7 +207,8 @@ def execute(stage, root, part=0):
         plan=store.load(prefix+'motivation.json',None)
         if plan is None:
             history=store.load('motivation-history.json',[])
-            plan=create_plan(history)
+            draft=store.load(prefix+'motivation-draft.json',None)
+            plan=create_plan(history,draft=draft,save=lambda value:store.save(prefix+'motivation-draft.json',value))
             store.save(prefix+'motivation.json',plan)
             history.append(dict(run=run_id,title=plan['title']))
             store.save('motivation-history.json',history[-100:])
