@@ -648,7 +648,7 @@ def upload_private(video, thumbnail, story, state, store, key, music_credit='', 
     state['upload_description'] = description + '\n\n' + music_credit
     if len(state['upload_description'])>5000:
         raise ValueError('YouTube description exceeds its character limit')
-    if story.get('format')=='english-fluency':
+    if story.get('format') in ('english-fluency','motivational-v1'):
         mode=os.getenv('YOUTUBE_PUBLICATION_MODE','private')
         if mode not in ('private','public'):
             raise ValueError('Unsupported English lesson publication mode')

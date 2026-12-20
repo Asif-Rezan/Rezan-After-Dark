@@ -73,9 +73,9 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):validate_parts(self.lesson,timing,manifests[:3])
 
     def test_new_disposable_media_whitelist_is_strict(self):
-        for name in ['speech-'+'a'*64+'.wav','render-000.mp4','render-003.mp4','render-015.mp4']:
+        for name in ['speech-'+'a'*64+'.wav','render-000.mp4','render-003.mp4','render-015.mp4','render-016.mp4','render-017.mp4']:
             self.assertTrue(disposable(name))
-        for name in ['render-016.mp4','speech-secret.wav','voice-Alex.json','timing.json','lesson.json','render-000.json','../render-000.mp4']:
+        for name in ['render-018.mp4','speech-secret.wav','voice-Alex.json','timing.json','lesson.json','render-000.json','../render-000.mp4']:
             self.assertFalse(disposable(name))
 
     def test_upload_only_refuses_ambiguous_insertion_before_any_generation(self):

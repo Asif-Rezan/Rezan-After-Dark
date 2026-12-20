@@ -45,7 +45,7 @@ def recovery_prompt(prompt):
 MODEL = 'segmind/SSD-1B'
 REVISION = '60987f37e94cd59c36b1cba832b9f97b57395a10'
 _pipeline = None
-def generate(prompt, path, *, allow_text=False, seed=None):
+def generate(prompt, path, *, allow_text=False, seed=None, photographic=False):
     global _pipeline
     import torch
     from diffusers import DiffusionPipeline, DPMSolverMultistepScheduler
@@ -73,8 +73,10 @@ def generate(prompt, path, *, allow_text=False, seed=None):
     start = time.monotonic()
     seed = int(os.getenv('IMAGE_SEED', '42')) if seed is None else seed
     image = None
-    initial_prompt = safer_prompt(prompt)
-    rewritten = recovery_prompt(prompt)
+    initial_prompt = (prompt + " Cinematic realistic photography, fully clothed adults, non-graphic, natural light, no text."
+                      if photographic else safer_prompt(prompt))
+    rewritten = ("Photographic real-world setting, natural light, no people, no text. " + prompt
+                 if photographic else recovery_prompt(prompt))
     for attempt in range(10):
         # Five seeds per composition; keep input sanitization and output checks.
         candidate = initial_prompt if attempt < 5 else rewritten

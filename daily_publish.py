@@ -8,7 +8,7 @@ import time
 def disposable(name):
     return name in {'plan.json', 'narration.wav', 'captions.srt', 'video.mp4',
         'thumbnail.jpg', 'music.audio', 'thumbnail-source.png'} or bool(
-        re.fullmatch(r'(?:shot-\d+\.(?:png|mp4|qa\.json)|speech-[a-f0-9]{64}\.wav|render-0(?:0[0-9]|1[0-5])\.mp4)', name))
+        re.fullmatch(r'(?:shot-\d+\.(?:png|mp4|qa\.json)|speech-[a-f0-9]{64}\.wav|render-0(?:0[0-9]|1[0-7])\.mp4)', name))
 
 
 def validate_remote(video, state, channel):
@@ -24,7 +24,7 @@ def validate_remote(video, state, channel):
     mismatches = [field for field, matches in metadata.items() if not matches]
     if mismatches:
         raise RuntimeError('YouTube metadata mismatch: ' + ', '.join(mismatches))
-    if state.get('format') == 'english-fluency':
+    if state.get('format') in ('english-fluency','motivational-v1'):
         details = {
             'requested_tags': bool(story.get('tags')),
             'education_category': snippet.get('categoryId') == '27',
@@ -36,6 +36,8 @@ def validate_remote(video, state, channel):
             'public_statistics': status.get('publicStatsViewable') is True,
             'english_captions': state.get('captions_uploaded') is True,
         }
+        if state.get('format')=='motivational-v1':
+            details['synthetic_media_disclosed']=status.get('containsSyntheticMedia') is True
         failures = [name for name, passed in details.items() if not passed]
         if failures:
             raise RuntimeError('English lesson verification incomplete: ' + ', '.join(failures))
@@ -45,7 +47,7 @@ def validate_remote(video, state, channel):
     ready = (status.get('uploadStatus') == 'processed'
         and video.get('processingDetails', {}).get('processingStatus') == 'succeeded'
         and video.get('contentDetails', {}).get('definition') == 'hd')
-    if (ready and state.get('format') != 'english-fluency'
+    if (ready and state.get('format') not in ('english-fluency','motivational-v1')
             and set(snippet.get('tags', [])) != set(story['tags'])):
         raise RuntimeError('YouTube metadata mismatch: tags')
     return ready
@@ -169,7 +171,7 @@ def verify_run(store, client, run, channel, *, repair_tags=False, wait=True):
         if not wait or time.monotonic() >= deadline:
             raise RuntimeError('HD processing pending; preserve all media')
         time.sleep(20)
-    if (not wait or state.get('publication_mode')=='public') and state.get('format') == 'english-fluency':
+    if (not wait or state.get('publication_mode')=='public') and state.get('format') in ('english-fluency','motivational-v1'):
         caption_id = state.get('caption_id')
         if not caption_id:
             raise RuntimeError('Saved English caption ID is missing')

@@ -7,9 +7,11 @@ def video_body(story, description, category):
     body = {'snippet': {'title':story['title'], 'description':description, 'tags':story['tags'],
         'categoryId':category, 'defaultLanguage':'en'},
         'status': {'privacyStatus':'private', 'selfDeclaredMadeForKids':False}}
-    if story.get('format') == 'english-fluency':
+    if story.get('format') in ('english-fluency','motivational-v1'):
         body['snippet']['defaultAudioLanguage'] = 'en'
         body['status'].update(license='youtube', embeddable=True, publicStatsViewable=True)
+        if story.get('format')=='motivational-v1':
+            body['status']['containsSyntheticMedia']=True
     return body
 
 
@@ -30,7 +32,7 @@ def ensure_captions(store, key, state, root):
             store.download(file_id,path)
         client.thumbnails().set(videoId=state['video_id'],media_body=MediaFileUpload(str(path))).execute()
         state['thumbnail_uploaded']=True; store.save(key,state)
-    name = 'English conversation'
+    name = 'English motivational narration' if state.get('format')=='motivational-v1' else 'English conversation'
     items = client.captions().list(part='snippet',videoId=state['video_id']).execute().get('items',[])
     matches = [item for item in items if item['snippet'].get('language')=='en' and item['snippet'].get('name')==name]
     if len(matches)>1:

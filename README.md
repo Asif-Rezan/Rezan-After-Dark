@@ -1,3 +1,33 @@
+# Rezan After Dark — motivational videos
+
+The active daily workflow now makes original **English motivational videos**, replacing English lessons for new episodes. Existing upload recovery, account isolation, midnight Asia/Dhaka schedule, backup triggers, public publication after verification, and verified Drive cleanup remain in place.
+
+## Active production
+
+`motivation_pipeline.py`: AI topic/title/description/tags/thumbnail concept → 12 progressive narrated chapters → 108 unique AI photographs → animated five-second shots → a 9-minute HD video → private upload → HD/metadata/captions verification → public publication → cleanup.
+
+- Qwen3-4B-Instruct-2507 writes fresh motivational topics and practical scripts, using recent episode titles to avoid repeats. A relatable hook opens immediately; the final chapter gives a small concrete action. No fabricated studies, celebrity quotations or guaranteed outcomes.
+- Kokoro `am_michael` narrates in English at neutral pitch. Twelve measured chapters are paced to 45 seconds each; extreme speed correction is rejected. Final duration must be 8–10 minutes (current target: 540 seconds).
+- SSD-1B generates 108 distinct cinematic photographic backgrounds, matched to the narration. Eighteen independent workers generate six images each; a separate image worker generates a topic-specific thumbnail. No previous cartoon presenters or static thumbnail character are used.
+- Backgrounds change every five seconds at 1280×720 / 30 fps. Oversampled slow zoom, alternating pan direction, restrained colour grading, vignette and short fades provide visual motion. These are animated AI stills, not actual filmed action or full image-to-video generation.
+- The AI supplies a 2–5-word thumbnail headline. Large yellow/white text is composited over an AI image; unfit copy is rejected instead of cropped.
+- English sentence captions are uploaded as a selectable track. Caption timing is estimated from the chapter narration and word proportions, not phoneme-level alignment. Descriptions include twelve chapter timestamps from the final fixed chapter timeline.
+- Education category, English audio/metadata language, not-made-for-kids audience, standard license and synthetic-media disclosure are set. No paid promotion is invented.
+
+## Running and recovery
+
+Use **Daily cinematic motivational video** in GitHub Actions. A fresh run uses the existing Drive and YouTube secrets and expected channel ID. Jobs are `prepare`, `voices`, `images[0..17]`, `thumbnail`, `render[0..17]`, `assemble`, `upload`, `verify`, `cleanup`. CPU image generation remains the costly stage; animation does not turn generated stills into live footage.
+
+Assets and SHA-256 manifests are saved under `runs/daily-<run ID>/`. Worker retries restore matching images; assembly rejects mismatched plans/chunks, wrong durations and missing assets. An ambiguous YouTube insertion is never silently repeated. `resume_run` restores completed media for upload, and `cleanup_run` verifies before cleanup. Older English episodes retain their legacy recovery route. `motivation-history.json` is preserved when media is cleaned.
+
+Local validation: `python -m unittest -v` (requires base dependencies and FFmpeg). Model weights are downloaded only by cloud generation stages; tests mock inference and exercise real FFmpeg rendering/pacing separately.
+
+---
+
+## Archived English-fluency implementation
+
+The sections below describe the former format and are retained for existing-episode recovery. They do **not** describe new daily videos.
+
 # English fluency conversation videos
 
 Creates original A2 English lessons with Alex (male) and Emma (female): a white background, two 3D storybook characters, centered timed subtitles, listen/repeat/role-play sections, Python character animation, and a separately rendered white thumbnail for every video. Existing Google credentials and expected channel identity stay isolated to this repository.
