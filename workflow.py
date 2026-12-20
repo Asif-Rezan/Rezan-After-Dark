@@ -664,6 +664,8 @@ def upload_private(video, thumbnail, story, state, store, key, music_credit='', 
     while result is None:
         _, result = request.next_chunk(num_retries=5)
     state.update(phase='uploaded', video_id=result['id'])
+    if story.get('format')=='motivational-v1' and result.get('status',{}).get('containsSyntheticMedia') is True:
+        state['synthetic_disclosure']={'video_id':result['id'],'containsSyntheticMedia':True,'confirmed_by':'videos.insert'}
     store.save(key, state)
     client.thumbnails().set(videoId=result['id'], media_body=MediaFileUpload(str(thumbnail))).execute()
     state['thumbnail_uploaded'] = True

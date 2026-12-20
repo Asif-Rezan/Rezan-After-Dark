@@ -19,6 +19,29 @@ def canonical_description(value):
     return value.replace('\r\n','\n').rstrip() if isinstance(value,str) else None
 
 
+def disclosure_confirmed(state):
+    proof=state.get('synthetic_disclosure',{})
+    return proof.get('video_id')==state.get('video_id') and proof.get('containsSyntheticMedia') is True
+
+
+def ensure_synthetic_disclosure(store,client,key,state,video,channel):
+    """Verify the write echo: videos.list deliberately omits this property."""
+    if state.get('format')!='motivational-v1' or disclosure_confirmed(state):return
+    if video.get('id')!=state.get('video_id') or video.get('snippet',{}).get('channelId')!=channel:
+        raise RuntimeError('Disclosure update identity mismatch')
+    status={field:video['status'][field] for field in
+        ('privacyStatus','license','embeddable','publicStatsViewable','selfDeclaredMadeForKids')
+        if field in video['status']}
+    status['containsSyntheticMedia']=True
+    for attempt in range(3):
+        response=client.videos().update(part='status',body={'id':state['video_id'],'status':status}).execute(num_retries=3)
+        if response.get('id')==state['video_id'] and response.get('status',{}).get('containsSyntheticMedia') is True:
+            state['synthetic_disclosure']={'video_id':state['video_id'],'containsSyntheticMedia':True,'confirmed_by':'videos.update'}
+            store.save(key,state);return
+        if attempt<2:time.sleep(2)
+    raise RuntimeError('Synthetic media disclosure write was not acknowledged after three attempts; preserve private upload')
+
+
 def validate_remote(video, state, channel):
     if video.get('id') != state.get('video_id'):
         raise RuntimeError('Video identity mismatch')
@@ -45,7 +68,7 @@ def validate_remote(video, state, channel):
             'english_captions': state.get('captions_uploaded') is True,
         }
         if state.get('format')=='motivational-v1':
-            details['synthetic_media_disclosed']=status.get('containsSyntheticMedia') is True
+            details['synthetic_media_disclosed']=disclosure_confirmed(state)
         failures = [name for name, passed in details.items() if not passed]
         if failures:
             raise RuntimeError('English lesson verification incomplete: ' + ', '.join(failures))
@@ -160,6 +183,7 @@ def verify_run(store, client, run, channel, *, repair_tags=False, wait=True):
         if video['status']['privacyStatus'] not in allowed:
             raise RuntimeError('Video must remain private; preserve all media' if allowed==('private',)
                                else 'Unexpected video visibility; preserve all media')
+        ensure_synthetic_disclosure(store,client,key,state,video,channel)
         if validate_remote(video, state, channel):
             returned_tags = video['snippet'].get('tags', [])
             expected_tags = state['story']['tags']
@@ -199,6 +223,7 @@ def verify_run(store, client, run, channel, *, repair_tags=False, wait=True):
             status={field:video['status'][field] for field in
                     ('license','embeddable','publicStatsViewable','selfDeclaredMadeForKids','containsSyntheticMedia')
                     if field in video['status']}
+            if state.get('format')=='motivational-v1':status['containsSyntheticMedia']=True
             status['privacyStatus']='public'
             client.videos().update(part='status',body={'id':state['video_id'],'status':status}).execute(num_retries=3)
         for readback in range(12 if wait else 1):

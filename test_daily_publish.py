@@ -311,3 +311,59 @@ class DescriptionReadbackTests(unittest.TestCase):
             with self.subTest(changed=changed):
                 video,state=self.fixture(changed)
                 with self.assertRaisesRegex(RuntimeError,'description'):validate_remote(video,state,'c')
+
+class SyntheticDisclosureTests(unittest.TestCase):
+    def test_missing_list_field_is_verified_by_write_ack_not_ignored(self):
+        from daily_publish import ensure_synthetic_disclosure,disclosure_confirmed
+        store,client=MagicMock(),MagicMock()
+        state={'format':'motivational-v1','video_id':'v'}
+        video={'id':'v','snippet':{'channelId':'c'},'status':{'privacyStatus':'private','license':'youtube',
+               'embeddable':True,'publicStatsViewable':True,'selfDeclaredMadeForKids':False}}
+        client.videos().update().execute.return_value={'id':'v','status':{'containsSyntheticMedia':True}}
+        ensure_synthetic_disclosure(store,client,'key',state,video,'c')
+        self.assertTrue(disclosure_confirmed(state))
+        sent=client.videos().update.call_args.kwargs['body']['status']
+        self.assertTrue(sent['containsSyntheticMedia']);self.assertTrue(sent['embeddable'])
+        self.assertEqual(sent['privacyStatus'],'private');self.assertFalse(sent['selfDeclaredMadeForKids'])
+        client.videos().update.reset_mock()
+        ensure_synthetic_disclosure(store,client,'key',state,video,'c')
+        client.videos().update.assert_not_called()
+
+    def test_missing_or_wrong_write_ack_is_bounded_and_fails_closed(self):
+        from daily_publish import ensure_synthetic_disclosure,disclosure_confirmed
+        from unittest.mock import patch
+        for response in ({'id':'v','status':{}},{'id':'wrong','status':{'containsSyntheticMedia':True}}):
+            store,client=MagicMock(),MagicMock();state={'format':'motivational-v1','video_id':'v'}
+            video={'id':'v','snippet':{'channelId':'c'},'status':{'privacyStatus':'private'}}
+            client.videos().update().execute.return_value=response
+            client.videos().update.reset_mock()
+            with patch('daily_publish.time.sleep'),self.assertRaisesRegex(RuntimeError,'three attempts'):
+                ensure_synthetic_disclosure(store,client,'key',state,video,'c')
+            self.assertEqual(client.videos().update.call_count,3)
+            self.assertFalse(disclosure_confirmed(state));store.save.assert_not_called()
+
+    def test_foreign_video_cannot_be_updated(self):
+        from daily_publish import ensure_synthetic_disclosure
+        store,client=MagicMock(),MagicMock();state={'format':'motivational-v1','video_id':'v'}
+        with self.assertRaisesRegex(RuntimeError,'identity'):
+            ensure_synthetic_disclosure(store,client,'key',state,{'id':'other'},'c')
+        client.videos().update.assert_not_called()
+
+    def test_full_motivational_publish_handles_list_omission_and_keeps_disclosure(self):
+        from daily_publish import verify_run
+        store,client,state,video,public=PublicPublicationTests().fixtures()
+        state.update(format='motivational-v1',captions_uploaded=True,caption_id='cc')
+        state['story']['tags']=['motivation']
+        for resource in (video,public):
+            resource['snippet'].update(categoryId='27',defaultLanguage='en',defaultAudioLanguage='en',tags=['motivation'])
+            resource['status'].update(selfDeclaredMadeForKids=False,publicStatsViewable=True)
+        client.captions().list().execute.return_value={'items':[{'id':'cc','snippet':{'language':'en','status':'serving','isDraft':False}}]}
+        client.videos().list().execute.side_effect=[{'items':[video]},{'items':[public]}]
+        client.videos().update().execute.return_value={'id':'v','status':{'containsSyntheticMedia':True}}
+        client.videos().update.reset_mock()
+        result=verify_run(store,client,'daily-123','c')
+        self.assertEqual(result['phase'],'verified_public')
+        self.assertEqual(client.videos().update.call_count,2)
+        for call in client.videos().update.call_args_list:
+            self.assertTrue(call.kwargs['body']['status']['containsSyntheticMedia'])
+        self.assertEqual(result['synthetic_disclosure']['video_id'],'v')

@@ -13,7 +13,7 @@ The active daily workflow now makes original **English motivational videos**, re
 - Backgrounds change every five seconds at 1280×720 / 30 fps. Oversampled slow zoom, alternating pan direction, restrained colour grading, vignette and short fades provide visual motion. These are animated AI stills, not actual filmed action or full image-to-video generation.
 - The AI supplies a 2–5-word thumbnail headline. Large yellow/white text is composited over an AI image; unfit copy is rejected instead of cropped.
 - English sentence captions are uploaded as a selectable track. Caption timing is estimated from the chapter narration and word proportions, not phoneme-level alignment. Descriptions include twelve chapter timestamps from the final fixed chapter timeline.
-- Education category, English audio/metadata language, not-made-for-kids audience, standard license and synthetic-media disclosure are set. No paid promotion is invented.
+- Education category, English audio/metadata language, not-made-for-kids audience, standard license and synthetic-media disclosure are set. Disclosure is verified against the insert/update response and saved with the exact video ID, because YouTube omits it from `videos.list`. Description verification tolerates only terminal whitespace and CRLF normalization; actual text, chapter and paragraph changes still fail. No paid promotion is invented.
 
 ## Running and recovery
 
