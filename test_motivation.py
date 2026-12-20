@@ -67,22 +67,26 @@ class GenerationRecoveryTests(unittest.TestCase):
     def sentence(marker='word'):
         return ' '.join([marker]*15)
 
-    def test_repairs_only_bad_sentence_with_actual_count_and_draft(self):
-        initial={f'sentence_{i:02}':self.sentence(str(i)) for i in range(1,8)}
-        initial['sentence_03']='A short draft.'
-        with patch.object(m,'ask',side_effect=[initial,{'sentence_03':self.sentence('repaired')}]) as ask:
+    def test_replays_observed_short_model_output_then_adds_new_example(self):
+        # Real failure returned 12,12,11,11,9,9,11-word sentences (75 total).
+        initial=' '.join(' '.join([f'initial{i}']*(n-1))+f' end{i}.' for i,n in enumerate([12,12,11,11,9,9,11]))
+        continuation=' '.join(' '.join([f'example{i}']*14)+f' done{i}.' for i in range(2))
+        with patch.object(m,'ask',side_effect=[{'narration':initial},{'narration':continuation}]) as ask:
             text=m.narration_chapter('Build discipline','Start small',0,[])
         self.assertEqual(len(text.split()),105)
-        self.assertEqual(set(ask.call_args_list[1].args[1]),{'sentence_03'})
-        self.assertIn('actual_words',ask.call_args_list[1].args[0])
-        self.assertIn('A short draft.',ask.call_args_list[1].args[0])
-        self.assertIn(self.sentence('1'),text)
+        self.assertTrue(text.startswith(initial))
+        self.assertIn('ONLY NEW material',ask.call_args_list[1].args[0])
+        self.assertIn('75 words',ask.call_args_list[1].args[0])
 
-    def test_persistent_bad_narration_stops_at_five_attempts(self):
-        def short(prompt,props):return {k:'Too short.' for k in props}
-        with patch.object(m,'ask',side_effect=short) as ask:
-            with self.assertRaisesRegex(ValueError,'five attempts'):m.narration_chapter('Topic','Chapter',0,[])
-        self.assertEqual(ask.call_count,5)
+    def test_repeated_short_output_cannot_pad_or_loop_forever(self):
+        sentence='One small useful step can begin a steady change in your daily routine.'
+        with patch.object(m,'ask',return_value={'narration':sentence}) as ask:
+            with self.assertRaisesRegex(ValueError,'six attempts'):m.narration_chapter('Topic','Chapter',0,[])
+        self.assertEqual(ask.call_count,6)
+        self.assertIn('different specific example',ask.call_args_list[2].args[0])
+
+    def test_does_not_cut_an_overlong_sentence_to_fill_budget(self):
+        self.assertEqual(m.spoken_sentences('A complete sentence here. Unfinished text'),['A complete sentence here.'])
 
     def test_visual_repair_reports_duplicate_prompts(self):
         good=[f'A real adult working carefully outdoors in scene number {i}' for i in range(9)]
@@ -107,3 +111,11 @@ class GenerationRecoveryTests(unittest.TestCase):
         self.assertEqual(len(snapshots[-1]['chapters']),11)
         self.assertIn('narration',snapshots[-1]['chapters'][-1])
         self.assertNotIn('images',snapshots[-1]['chapters'][-1])
+
+    def test_repair_prompts_get_distinct_reproducible_seeds(self):
+        response={'choices':[{'message':{'content':'{"narration":"Ready."}'}}]}
+        with patch('story_cpu.request_story',return_value=response) as request:
+            for prompt in ('original','repair with example','original'):
+                m.ask(prompt,{'narration':{'type':'string'}})
+        seeds=[c.args[1]['seed'] for c in request.call_args_list]
+        self.assertNotEqual(seeds[0],seeds[1]);self.assertEqual(seeds[0],seeds[2])

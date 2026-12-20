@@ -22,6 +22,7 @@ def ask(prompt, properties):
     from story_cpu import request_story, MODEL_ID
     schema = dict(type='object', properties=properties, required=list(properties), additionalProperties=False)
     result = request_story('chat/completions', dict(model=MODEL_ID, max_completion_tokens=4200,
+        seed=int(digest(prompt)[:8],16) % (2**31-3),
         messages=[dict(role='user', content=prompt)], response_format=dict(type='json_schema',
         json_schema=dict(name='motivation', schema=schema))))
     return json.loads(result['choices'][0]['message']['content'])
@@ -38,8 +39,8 @@ def validate_plan(plan):
     if len(chapters) != 12:
         raise ValueError('Expected twelve 45-second chapters')
     for chapter in chapters:
-        if not 95 <= len(chapter['narration'].split()) <= 115:
-            raise ValueError('Each chapter needs 95–115 spoken words')
+        if not 95 <= len(chapter['narration'].split()) <= 150:
+            raise ValueError('Each chapter needs 95–150 spoken words')
         if len(chapter['images']) != 9 or any(len(p.split()) < 8 for p in chapter['images']):
             raise ValueError('Each chapter needs nine specific photographic shot prompts')
     if len({p for c in chapters for p in c['images']}) != SHOTS:
@@ -49,36 +50,46 @@ def validate_plan(plan):
     return plan
 
 
+def spoken_sentences(text):
+    """Complete natural sentences only; never cut an utterance to meet a word count."""
+    return [part.strip() for part in re.split(r'(?<=[.!?])\s+',text.strip())
+            if len(part.split())>=4 and part.rstrip().endswith(('.', '!', '?'))]
+
+
 def narration_chapter(topic, title, index, prior):
-    """Repair only invalid sentences; seven 14–16-word sentences total 98–112 words."""
-    accepted = {}
-    feedback = ''
-    keys = [f'sentence_{i:02}' for i in range(1, 8)]
-    for attempt in range(5):
-        missing = [k for k in keys if k not in accepted]
-        response = ask('Write a coherent motivational chapter, '+str(index+1)+' of 12. Topic: '+topic+
-            '. Chapter: '+title+'. Each requested sentence MUST have 14–16 whitespace-separated words. '
-            'Seven sentences together form one 98–112-word spoken paragraph. Natural English, specific '
-            'and grounded, no headings, quotations, invented studies, stage directions or guarantees. '
-            'The opening chapter hooks immediately; the final chapter ends with one small action. '
-            'Prior chapters: '+json.dumps(prior)+'. Keep these accepted sentences in order, do not return them: '+
-            json.dumps(accepted)+'. Return only requested sentence keys: '+json.dumps(missing)+feedback,
-            {k:dict(type='string') for k in missing})
-        rejected = {}
-        for key in missing:
-            candidate = response.get(key, '').strip()
-            count = len(candidate.split())
-            if 14 <= count <= 16:
-                accepted[key] = candidate
-            else:
-                rejected[key] = dict(actual_words=count, draft=candidate,
-                    correction='Expand to 15 words' if count<14 else 'Shorten to 15 words')
-        print(json.dumps(dict(stage='narration_repair',chapter=index+1,attempt=attempt+1,
-            accepted_sentences=len(accepted),rejected_counts={k:v['actual_words'] for k,v in rejected.items()})),flush=True)
-        if len(accepted)==7:
-            return ' '.join(accepted[k] for k in keys)
-        feedback = '. Previous invalid sentences and measured counts: '+json.dumps(rejected)+'. Preserve meaning; return corrected sentences only.'
-    raise ValueError(f'Chapter {index+1} narration repair exhausted after five attempts; no video published')
+    """Keep natural prose and extend short drafts with new, concrete substance."""
+    accepted=[];seen=set();feedback=''
+    for attempt in range(6):
+        count=sum(len(p.split()) for p in accepted)
+        if attempt==0:
+            instruction=('Write a complete, natural 110-word spoken motivational passage. '
+                'Use about eight sentences with a relatable situation, practical advice and a concrete action. ')
+        else:
+            instruction=('Write ONLY NEW material continuing the accepted passage. '
+                'Add a concrete everyday example and explain the next practical action in 40–65 words. '
+                'Do not rewrite or summarize accepted sentences. ')
+        response=ask(instruction+'Topic: '+topic+'. Chapter '+str(index+1)+' of 12: '+title+
+            '. No headings, quotations, celebrity claims, studies, guarantees or stage directions. '
+            'Use complete sentences; there is NO exact sentence word count. '
+            'The first chapter hooks immediately; the last ends with one small action. '
+            'Previous chapters: '+json.dumps(prior)+'. Accepted passage: '+' '.join(accepted)+
+            f'. Current measured length {count} words. Draft {attempt+1}. '+feedback,
+            dict(narration=dict(type='string')))['narration']
+        added=0
+        for sentence in spoken_sentences(response):
+            normalized=' '.join(re.findall(r"[a-z0-9]+",sentence.casefold()))
+            size=len(sentence.split())
+            if normalized in seen or count+size>150:
+                continue
+            seen.add(normalized);accepted.append(sentence);count+=size;added+=size
+        print(json.dumps(dict(stage='narration_progress',chapter=index+1,attempt=attempt+1,
+            accepted_words=count,new_words=added,passed=95<=count<=150)),flush=True)
+        if 95<=count<=150:
+            return ' '.join(accepted)
+        feedback=('Last response added no usable new material. Use a different specific example, '
+                  'setting and action, avoiding these repeated sentences: '+response if not added else
+                  'Continue the example with its practical consequence; do not repeat the introduction.')
+    raise ValueError(f'Chapter {index+1} could not produce enough distinct natural narration after six attempts; no video published')
 
 
 def chapter_images(topic, title, narration):

@@ -39,6 +39,12 @@ class QwenTests(unittest.TestCase):
         self.assertNotIn('reasoning_effort', sent)
         self.assertIn('JSON Schema', sent['messages'][-1]['content'])
 
+    def test_caller_seed_reaches_model_and_validation_retry_changes_it(self):
+        payload=self.payload();payload['seed']=54321
+        model=self.model(create_chat_completion=Mock(side_effect=[self.result('{}'),self.result()]))
+        with patch.object(s,'load_model',return_value=model):s.request_story('chat/completions',payload)
+        self.assertEqual([c.kwargs['seed'] for c in model.create_chat_completion.call_args_list],[54321,54322])
+
     def test_large_prose_bounds_stay_in_python_not_native_grammar(self):
         payload=self.payload();schema=payload['response_format']['json_schema']['schema']
         schema['properties']={'ready':{'type':'string','minLength':160,'maxLength':1200,'pattern':'^A+$'}}
